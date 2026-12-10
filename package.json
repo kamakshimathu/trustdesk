@@ -11,6 +11,7 @@
     "npm": ">=11"
   },
   "scripts": {
+    "eval": "npm run eval -w @trustdesk/api --",
     "ai:verify": "npm run ai:verify -w @trustdesk/api",
     "dev:api": "npm run dev -w @trustdesk/api",
     "dev:web": "npm run dev -w @trustdesk/web",

@@ -98,8 +98,24 @@ export async function ingestDocuments(
   }
 }
 
-function searchExact(database: PrismaClient, query: string, limit: number) {
+export interface SearchDocument {
+  id: string;
+  title: string;
+  content: string;
+  trustStatus: string;
+  sourcePath: string;
+}
+
+function searchExact(
+  database: PrismaClient,
+  query: string,
+  limit: number,
+  corpus?: SearchDocument[],
+) {
   // The weighted expression and eligibility predicate match the partial GIN index.
+  const source = corpus
+    ? Prisma.sql`jsonb_to_recordset(${JSON.stringify(corpus)}::jsonb) AS doc("id" text, "title" text, "content" text, "trustStatus" text)`
+    : Prisma.sql`"KnowledgeDocument" AS doc`;
   return database.$queryRaw<SearchHit[]>`
     WITH search AS (SELECT plainto_tsquery('english', ${query}) AS terms),
     ranked AS (
@@ -109,7 +125,7 @@ function searchExact(database: PrismaClient, query: string, limit: number) {
           setweight(to_tsvector('english', doc."content"), 'B'),
           search.terms, 32
         )::double precision AS score
-      FROM "KnowledgeDocument" AS doc CROSS JOIN search
+      FROM ${source} CROSS JOIN search
       WHERE doc."trustStatus" = 'policy' AND numnode(search.terms) > 0
         AND (
           setweight(to_tsvector('english', doc."title"), 'A') ||
@@ -131,8 +147,9 @@ export async function searchPolicy(
   database: PrismaClient,
   query: string,
   limit: number,
+  corpus?: SearchDocument[],
 ) {
-  const primary = await searchExact(database, query, limit);
+  const primary = await searchExact(database, query, limit, corpus);
   const expanded = query
     .replace(
       /\b(?:delayed|late|stalled|stuck)\s+(?:shipment|shipping|parcel|package|delivery|tracking)\b/gi,
@@ -146,7 +163,7 @@ export async function searchPolicy(
   const results =
     primary.length || expanded === query
       ? primary
-      : await searchExact(database, expanded, limit);
+      : await searchExact(database, expanded, limit, corpus);
   const best = results[0]?.score ?? 0;
   return results.filter(({ score }) => score >= Math.max(0.001, best * 0.01));
 }

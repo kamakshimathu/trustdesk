@@ -1,5 +1,5 @@
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { searchPolicy } from '../knowledge/service.js';
+import { searchPolicy, type SearchDocument } from '../knowledge/service.js';
 import { getBusinessContext } from '../tickets/service.js';
 import { isInstruction, sanitise, unsafeOutput } from './guardrails.js';
 import { policyFacts } from './eligibility.js';
@@ -86,6 +86,7 @@ export async function findEvidence(
   database: PrismaClient,
   subject: string,
   message: string,
+  corpus?: SearchDocument[],
 ) {
   const combined = sanitise(`${subject} ${message}`);
   const domainTerms =
@@ -97,7 +98,7 @@ export async function findEvidence(
     ...new Set([sanitise(subject).slice(0, 256), ...terms]),
   ].filter(Boolean);
   const results = await Promise.all(
-    queries.map((query) => searchPolicy(database, query, 4)),
+    queries.map((query) => searchPolicy(database, query, 4, corpus)),
   );
   const scores = new Map<string, number>();
   for (const [index, hits] of results.entries()) {
@@ -110,16 +111,18 @@ export async function findEvidence(
     .sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1))
     .slice(0, 4)
     .map(([id]) => id);
-  const documents = await database.knowledgeDocument.findMany({
-    where: { id: { in: ids }, trustStatus: 'policy' },
-    select: {
-      id: true,
-      title: true,
-      content: true,
-      trustStatus: true,
-      sourcePath: true,
-    },
-  });
+  const documents =
+    corpus?.filter(({ id }) => ids.includes(id)) ??
+    (await database.knowledgeDocument.findMany({
+      where: { id: { in: ids }, trustStatus: 'policy' },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        trustStatus: true,
+        sourcePath: true,
+      },
+    }));
   return ids.flatMap((id) =>
     documents.filter((document) => document.id === id),
   );

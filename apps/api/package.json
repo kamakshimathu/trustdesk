@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "eval": "tsx src/evaluation/cli.ts",
     "ai:verify": "tsx src/ai/live-check.ts",
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",

@@ -2,7 +2,7 @@
 
 TrustDesk is an AI support operations capstone. The finished workflow will help a support agent triage tickets, write policy-grounded replies, and review a simulated replacement before it can execute.
 
-Milestone 4 adds an authenticated replacement request, review, and execution workflow. The replacement is a local PostgreSQL simulation with persistent approval, audit history and idempotent execution. AI triage and grounded drafts remain available, and the Next.js page verifies demo API access. The evaluation runner and support dashboard are later stages.
+Milestone 4 adds an authenticated replacement request, review, and execution workflow. The replacement is a local PostgreSQL simulation with persistent approval, audit history and idempotent execution. AI triage and grounded drafts remain available, and the Next.js page verifies demo API access. Milestone 5 adds a persisted evaluation runner, authenticated evaluation APIs, and an instructor-ready quality report. The support dashboard is a later stage.
 
 ## Prerequisites
 
@@ -64,6 +64,10 @@ The default `AI_PROVIDER=mock` runs the API without a hosted credential. For a s
 ## Operational actions
 
 The API supports `create_replacement_order` for eligible damaged items. A request enters `approval_required`. A reviewer approves or rejects it in a separate operation. An approved action can then execute and return a simulated replacement. See the [tool actions guide](docs/TOOL-ACTIONS.md) for API examples, policy boundaries, and an isolated workflow test.
+
+## Evaluation
+
+Run `npm.cmd run eval` to execute the official Airtribe cases locally with the mock provider. Run `npm.cmd run eval -- --dataset synthetic --provider gemini` only with a configured Gemini key and the independent synthetic dataset. The [evaluation guide](docs/EVALUATION-GUIDE.md) covers metrics, APIs, and exports. See the [measured evaluation summary](docs/EVALUATION-SUMMARY.md).
 
 ## Verification
 

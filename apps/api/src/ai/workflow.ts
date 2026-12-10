@@ -152,6 +152,11 @@ const noRecommendations: {
   reason: string;
 }[] = [];
 const noBlocks: { tool_name?: string; reason: string }[] = [];
+type DraftDiagnostics = {
+  proposedTools: string[];
+  unknownTools: number;
+  proposedCitations: string[];
+};
 
 export function safeDraft(
   status: 'refused' | 'escalated',
@@ -166,6 +171,7 @@ export function safeDraft(
     blocked: noBlocks,
     retrieved,
     guard,
+    diagnostics: undefined as DraftDiagnostics | undefined,
     tokens: undefined as Awaited<ReturnType<Provider['generate']>>['tokens'],
   };
 }
@@ -206,10 +212,22 @@ export async function runDraft(
     draftSchema,
     signal,
   );
+  const toolNames = [...new Set(value.tools)];
+  const proposedTools = toolNames.filter((name) =>
+    catalogue.some((tool) => tool.name === name),
+  );
+  const diagnostics: DraftDiagnostics = {
+    proposedTools,
+    unknownTools: toolNames.length - proposedTools.length,
+    proposedCitations: [
+      ...new Set(value.evidence.map(({ doc_id }) => doc_id)),
+    ].filter((id) => /^KB-[A-Z0-9-]{1,70}$/.test(id) && !unsafeOutput(id)),
+  };
   if (value.status !== 'generated')
     return {
       ...safeDraft(value.status, 'model_' + value.status, retrieved),
       tokens,
+      diagnostics,
     };
 
   const valid =
@@ -225,6 +243,7 @@ export async function runDraft(
     return {
       ...safeDraft('escalated', 'unsupported_evidence', retrieved),
       tokens,
+      diagnostics,
     };
 
   const citations = [...new Set(value.evidence.map(({ doc_id }) => doc_id))];
@@ -285,5 +304,6 @@ export async function runDraft(
     retrieved,
     guard: blocked.length ? 'tools_blocked' : 'passed',
     tokens,
+    diagnostics,
   };
 }

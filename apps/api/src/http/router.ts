@@ -1,6 +1,8 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { createActionRouter } from '../actions/router.js';
+import { createEvaluationRouter } from '../evaluation/router.js';
+import { createEvaluationService } from '../evaluation/service.js';
 import type { createAiService } from '../ai/service.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import {
@@ -17,6 +19,7 @@ export interface ApiDependencies {
   database: PrismaClient;
   auth: DemoAuth;
   ai?: ReturnType<typeof createAiService>;
+  evaluation?: ReturnType<typeof createEvaluationService>;
 }
 
 const canonicalId = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
@@ -79,10 +82,24 @@ const upload = z.strictObject({
     ),
 });
 
-export function createApiRouter({ database, auth, ai }: ApiDependencies) {
+export function createApiRouter({
+  database,
+  auth,
+  ai,
+  evaluation,
+}: ApiDependencies) {
   const api = Router();
   api.use(requireDemoActor(auth));
   api.use(createActionRouter(database));
+  api.use(
+    createEvaluationRouter(
+      evaluation ??
+        createEvaluationService(database, {
+          officialHostedPermission:
+            process.env.EVAL_ALLOW_OFFICIAL_HOSTED === 'true',
+        }),
+    ),
+  );
   api.get('/session', (req, res) => {
     validate(noQuery, req.query, 'query');
     res.json({ actorId: res.locals.actorId });

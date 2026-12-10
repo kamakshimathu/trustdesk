@@ -67,6 +67,7 @@ enum RunStatus {
   running
   succeeded
   failed
+  partially_completed
 }
 
 enum DocumentTrust {
@@ -308,23 +309,36 @@ model EvalCase {
 }
 
 model EvalRun {
-  id          String       @id @default(cuid())
-  status      RunStatus    @default(queued)
-  startedAt   DateTime?    @db.Timestamptz(3)
-  completedAt DateTime?    @db.Timestamptz(3)
-  totalCases  Int
-  metrics     Json         @default("{}")
-  results     EvalResult[]
+  id              String       @id @default(cuid())
+  status          RunStatus    @default(queued)
+  startedAt       DateTime?    @db.Timestamptz(3)
+  completedAt     DateTime?    @db.Timestamptz(3)
+  totalCases      Int
+  metrics         Json         @default("{}")
+  results         EvalResult[]
+  dataset         String       @default("official")
+  datasetRevision String?
+  provider        String?
+  model           String?
+  mode            String?
+  processedCases  Int          @default(0)
+  completedCases  Int          @default(0)
+  requestCount    Int          @default(0)
+  durationMs      Int?
+  failureCode     String?
+  tokenUsage      Json?
 }
 
 model EvalResult {
-  runId    String
-  run      EvalRun  @relation(fields: [runId], references: [id])
-  caseId   String
-  evalCase EvalCase @relation(fields: [caseId], references: [id])
-  passed   Boolean
-  details  Json
+  runId          String
+  run            EvalRun   @relation(fields: [runId], references: [id])
+  caseId         String
+  officialCaseId String?
+  evalCase       EvalCase? @relation(fields: [officialCaseId], references: [id], onDelete: Restrict)
+  passed         Boolean
+  details        Json
 
   @@id([runId, caseId])
   @@index([caseId])
+  @@index([officialCaseId])
 }
