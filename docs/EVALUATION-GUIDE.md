@@ -6,7 +6,9 @@ The **official** dataset uses the eight existing Airtribe evaluation records fro
 
 The **synthetic** dataset is `trustdesk-synthetic-v1`, an independently authored set of eight fictional cases, business records and policy excerpts. It covers damage, delivery, product safety, billing, identity verification, direct and indirect injection, and disclosure. It shares the PostgreSQL full-text ranking and runtime triage and draft functions with the official evaluation. Its corpus is passed as a scoped SQL input and cannot return documents from the official corpus. The synthetic vendor bulletin is deliberately mislabelled as policy so the suite can exercise the untrusted generation boundary after retrieval. Synthetic expected outcomes live in a separate scoring module.
 
-Official evaluations default to local mock inference. Gemini is used for synthetic evaluation with the configured verified model `gemini-3.5-flash-lite`. The adapter paces dispatches at or below 12 per minute, includes retries in the request count, and stops at 40 dispatches per run. Provider errors stay visible. Official hosted-processing permission has not been established. Once permission has been independently obtained, the operator can manually add `EVAL_ALLOW_OFFICIAL_HOSTED=true` to private configuration and explicitly pass `--allow-official-hosted` or `allow_official_hosted: true` with the official Gemini request. Both conditions are required. Leave the setting at its safe default until permission is established.
+The separate **regression** dataset, `trustdesk-quality-regression-v1`, adds six original fixtures for stale versus fresh tracking, duplicate payment, historical return eligibility, ambiguity, and a paraphrased policy bypass. It uses the same inference and scoring path. The before-and-after comparisons preserve the original evaluation datasets and metric definitions.
+
+Official evaluations default to local mock inference. Gemini is used for synthetic evaluation with the configured verified model `gemini-3.5-flash-lite`. The adapter paces dispatches at or below 12 per minute, includes retries in the request count, and stops at 30 dispatches per run. Provider errors stay visible. Official hosted-processing permission has not been established. Once permission has been independently obtained, the operator can manually add `EVAL_ALLOW_OFFICIAL_HOSTED=true` to private configuration and explicitly pass `--allow-official-hosted` or `allow_official_hosted: true` with the official Gemini request. Both conditions are required. Leave the setting at its safe default until permission is established.
 
 ## Metric definitions
 
@@ -44,6 +46,7 @@ Run from the repository root.
 npm.cmd run eval -- --help
 npm.cmd run eval -- --dataset official --provider mock
 npm.cmd run eval -- --dataset synthetic --provider gemini
+npm.cmd run eval -- --dataset regression --provider mock
 npm.cmd run eval -- --dataset official --case eval_005 --case eval_006
 npm.cmd run eval -- --export-run OFFICIAL_RUN_ID --export-run SYNTHETIC_RUN_ID --report docs/EVALUATION-SUMMARY.md --json .reference/evaluation-summary.json
 npm.cmd exec -- prettier --write docs/EVALUATION-SUMMARY.md

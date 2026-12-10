@@ -47,7 +47,7 @@ export function evaluationProvider(kind: Provider['name']): EvaluationProvider {
         const wait = nextRequest - performance.now();
         if (wait > 0) await delay(wait, undefined, { signal });
         signal?.throwIfAborted();
-        if (requests >= 40) throw new ProviderError('rate_limited');
+        if (requests >= 30) throw new ProviderError('rate_limited');
         nextRequest = performance.now() + interval;
         requests++;
         return transport.generate(request, signal);

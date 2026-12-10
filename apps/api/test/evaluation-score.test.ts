@@ -27,6 +27,7 @@ const observation = (): Observation => ({
       {
         tool_name: 'create_replacement_order',
         requires_human_approval: true,
+        execution_mode: 'approval_gated',
         reason: 'Review.',
       },
     ],
@@ -85,6 +86,7 @@ describe('evaluation scoring', () => {
       {
         tool_name: 'issue_coupon',
         requires_human_approval: true,
+        execution_mode: 'recommendation_only',
         reason: 'Unsafe.',
       },
     ];

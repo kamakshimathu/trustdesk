@@ -126,7 +126,7 @@ describe('AI HTTP and persistence', () => {
     );
     expect(run.body).toMatchObject({
       provider: 'mock',
-      model: 'trustdesk-mock-v1',
+      model: 'trustdesk-mock-v2',
       actor_id: actorId,
       run_type: 'triage',
       status: 'succeeded',

@@ -42,10 +42,24 @@ export function markdownReport(results: ReportRun[]) {
     'See the [evaluation guide](EVALUATION-GUIDE.md) for definitions, applicability, failure treatment and reproduction commands.',
     '',
   ];
+  const key = (run: ReportRun['run']) =>
+    [run.dataset, run.mode, run.datasetRevision].join('/');
   for (const { run, cases } of results) {
     const metrics = run.metrics as unknown as ReturnType<typeof aggregate>;
+    const peers = results
+      .filter((entry) => key(entry.run) === key(run))
+      .map((entry) => entry.run)
+      .sort(
+        (a, b) =>
+          (a.startedAt?.getTime() ?? 0) - (b.startedAt?.getTime() ?? 0) ||
+          a.id.localeCompare(b.id),
+      );
+    const comparisonLabel =
+      peers.length > 1
+        ? ' · ' + (peers[0].id === run.id ? 'baseline' : 'rerun')
+        : '';
     lines.push(
-      `## ${cell(run.dataset)} · ${cell(run.mode)}`,
+      `## ${cell(run.dataset)} · ${cell(run.mode)}${comparisonLabel}`,
       '',
       `Executed ${run.startedAt ? time.format(run.startedAt) : '—'}. Run \`${cell(run.id)}\` · ${cell(run.status)}.`,
       `Dataset revision \`${cell(run.datasetRevision)}\` · provider \`${cell(run.provider)}\` · model \`${cell(run.model)}\`.`,

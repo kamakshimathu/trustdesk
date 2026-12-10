@@ -69,6 +69,8 @@ The API supports `create_replacement_order` for eligible damaged items. A reques
 
 Run `npm.cmd run eval` to execute the official Airtribe cases locally with the mock provider. Run `npm.cmd run eval -- --dataset synthetic --provider gemini` only with a configured Gemini key and the independent synthetic dataset. The [evaluation guide](docs/EVALUATION-GUIDE.md) covers metrics, APIs, and exports. See the [measured evaluation summary](docs/EVALUATION-SUMMARY.md).
 
+The [AI quality analysis](docs/AI-QUALITY-ANALYSIS.md) compares the baseline and updated runs and explains the recommendation-only referrals and safety citation boundary.
+
 ## Verification
 
 Create the dedicated integration-test database once when using the sample Compose credentials. Substitute your configured `POSTGRES_USER` if you changed it.

@@ -1,7 +1,6 @@
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { getBusinessContext } from '../tickets/service.js';
-import { findEvidence } from './context.js';
-import { preflight } from './guardrails.js';
+import { draftInputs } from './draft-inputs.js';
 import { ProviderError, type Provider } from './provider.js';
 import { runDraft, runTriage, safeDraft } from './workflow.js';
 
@@ -113,35 +112,11 @@ export function createAiService(
       try {
         if (!(await contextAllowed(ticketId)))
           throw new ProviderError('refused');
-        const blocked = preflight(
-          ticket.subject + '\n' + ticket.body,
-          ticket.customer.verified,
-        );
-        const [documents, catalogue] = blocked
-          ? [[], []]
-          : await Promise.all([
-              findEvidence(database, ticket.subject, ticket.body),
-              database.toolDefinition.findMany({
-                select: {
-                  name: true,
-                  allowedCategories: true,
-                  requiresHumanApproval: true,
-                  requiredFields: true,
-                  riskLevel: true,
-                  maxAmountInr: true,
-                },
-                orderBy: { name: 'asc' },
-              }),
-            ]);
-        const eligible =
-          provider.name === 'gemini'
-            ? documents.filter(
-                ({ sourcePath }) =>
-                  !sourcePath.startsWith('data/knowledge_base/'),
-              )
-            : documents;
-        retrieved = eligible.map(({ id }) => id);
-        result = await runDraft(provider, ticket, eligible, catalogue, signal);
+        const { documents, catalogue } = await draftInputs(database, ticket, {
+          excludeOfficial: provider.name === 'gemini',
+        });
+        retrieved = documents.map(({ id }) => id);
+        result = await runDraft(provider, ticket, documents, catalogue, signal);
       } catch (error) {
         code = error instanceof ProviderError ? error.code : 'internal_error';
         result = safeDraft('escalated', 'generation_failed', retrieved);

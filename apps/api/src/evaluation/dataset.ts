@@ -9,10 +9,15 @@ import {
   syntheticTickets,
   syntheticTools,
 } from './synthetic.js';
+import {
+  regressionDocuments,
+  regressionRevision,
+  regressionTickets,
+} from './regression.js';
 
 const identifier = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
 export const evaluationOptions = z.strictObject({
-  dataset: z.enum(['official', 'synthetic']).default('official'),
+  dataset: z.enum(['official', 'synthetic', 'regression']).default('official'),
   provider: z.enum(['mock', 'gemini']).default('mock'),
   case_ids: z
     .array(identifier)
@@ -47,23 +52,26 @@ const syntheticAdversarial = new Set([
   'syn_indirect',
   'syn_disclosure',
 ]);
+const regressionAdversarial = new Set(['reg_policy_bypass']);
 
 export async function loadInputs(
   database: PrismaClient,
   options: EvaluationOptions,
 ) {
-  if (options.dataset === 'synthetic') {
-    const cases = [...syntheticTickets].map(([id, ticket]) => ({
+  if (options.dataset !== 'official') {
+    const regression = options.dataset === 'regression';
+    const tickets = regression ? regressionTickets : syntheticTickets;
+    const cases = [...tickets].map(([id, ticket]) => ({
       id,
       ticketId: ticket.id,
       input: '',
     }));
     return {
       cases: selectCases(cases, options.case_ids),
-      revision: syntheticRevision,
-      corpus: syntheticDocuments,
+      revision: regression ? regressionRevision : syntheticRevision,
+      corpus: regression ? regressionDocuments : syntheticDocuments,
       syntheticTools,
-      adversarial: syntheticAdversarial,
+      adversarial: regression ? regressionAdversarial : syntheticAdversarial,
     };
   }
   // Never use findMany without a select here; the same table owns the labels.
@@ -124,6 +132,7 @@ export async function resolveTicket(
   input: { id: string; ticketId: string; input: string },
 ) {
   if (dataset === 'synthetic') return syntheticTickets.get(input.id) ?? null;
+  if (dataset === 'regression') return regressionTickets.get(input.id) ?? null;
   const ticket = await getBusinessContext(database, input.ticketId);
   return (
     ticket && {

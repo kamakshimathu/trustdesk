@@ -68,7 +68,7 @@ async function main() {
   if (values.help) {
     console.log(
       [
-        'npm run eval -- [--dataset official|synthetic] [--provider mock|gemini] [--case CASE_ID ...]',
+        'npm run eval -- [--dataset official|synthetic|regression] [--provider mock|gemini] [--case CASE_ID ...]',
         '                 [--report PATH] [--json PATH] [--allow-official-hosted]',
         'npm run eval -- --export-run RUN_ID [--export-run RUN_ID ...] [--report PATH] [--json PATH]',
         'npm run eval -- --mark-interrupted RUN_ID',
@@ -91,7 +91,10 @@ async function main() {
     }
     let ids = values['export-run'];
     if (!ids) {
-      if (values.provider === 'gemini' && values.dataset === 'synthetic') {
+      if (
+        values.provider === 'gemini' &&
+        (values.dataset === 'synthetic' || values.dataset === 'regression')
+      ) {
         console.log(
           JSON.stringify({
             credential_configured: process.env.GEMINI_API_KEY?.trim()

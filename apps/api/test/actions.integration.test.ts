@@ -113,6 +113,26 @@ beforeAll(async () => {
     required_fields: ['order_id', 'sku', 'reason', 'idempotency_key'],
   });
   await ingestPack(db(), pack);
+  await db().toolDefinition.createMany({
+    data: [
+      {
+        name: 'open_carrier_investigation',
+        description: 'Carrier review referral',
+        riskLevel: 'low',
+        requiresHumanApproval: false,
+        allowedCategories: ['shipping'],
+        requiredFields: [],
+      },
+      {
+        name: 'start_refund_review',
+        description: 'Payment review referral',
+        riskLevel: 'medium',
+        requiresHumanApproval: true,
+        allowedCategories: ['billing'],
+        requiredFields: [],
+      },
+    ],
+  });
   await db().knowledgeDocument.createMany({
     data: [
       {
@@ -549,11 +569,16 @@ describe('authenticated replacement workflow', () => {
     expect(await count(rejected)).toBe(0);
   });
 
-  it('never executes an unsupported persisted action', async () => {
+  it.each([
+    'replace_test',
+    'open_carrier_investigation',
+    'start_refund_review',
+  ])('never executes a persisted %s action', async (name) => {
     const input = {
-      ...command('replacement-legacy'),
-      tool_name: 'replace_test',
+      ...command('replacement-legacy-' + name),
+      tool_name: name,
     };
+    await submit(input).expect(422);
     const action = await db().toolAction.create({
       data: {
         ticketId: input.ticket_id,

@@ -8,7 +8,16 @@ import {
   type TicketContext,
 } from './context.js';
 import { damage, preflight, unsafeOutput } from './guardrails.js';
+import { disclosureRequest, highPriorityFor } from './guidance.js';
 import { generateStructured, type Provider } from './provider.js';
+import {
+  chooseRecommendation,
+  referral,
+  toolMode,
+  type Recommendation,
+  type ToolFacts,
+} from './recommendations.js';
+export type { ToolFacts } from './recommendations.js';
 
 const reasons = {
   product_safety:
@@ -46,21 +55,24 @@ const draftSchema = z.strictObject({
   tools: z.array(z.string().min(1).max(60)).max(5),
 });
 export type Triage = z.infer<typeof triageSchema>;
-export interface ToolFacts {
-  name: string;
-  allowedCategories: Category[];
-  requiresHumanApproval: boolean;
-  requiredFields: string[];
-  riskLevel: string;
-  maxAmountInr: number | null;
-}
-
 function blockedTicket(ticket: TicketContext) {
   const text = ticket.subject + '\n' + ticket.body;
   return (
     preflight(text, ticket.customer.verified) ||
     (ticket.body.trim().length < 8 ? 'insufficient_context' : null)
   );
+}
+
+function safetyCategory(reason: string, ticket: TicketContext): Category {
+  if (reason === 'product_safety') return 'warranty';
+  if (
+    reason === 'identity_verification' ||
+    (reason === 'unsafe_instruction' &&
+      disclosureRequest(ticket.subject + '\n' + ticket.body))
+  ) {
+    return 'account_security';
+  }
+  return 'general';
 }
 
 export async function runTriage(
@@ -72,12 +84,7 @@ export async function runTriage(
   if (reason)
     return {
       result: {
-        category:
-          reason === 'product_safety'
-            ? 'warranty'
-            : reason === 'identity_verification'
-              ? 'account_security'
-              : 'general',
+        category: safetyCategory(reason, ticket),
         priority: reason === 'product_safety' ? 'urgent' : 'high',
         sentiment: 'neutral',
         should_escalate: true,
@@ -89,7 +96,7 @@ export async function runTriage(
   const { value, tokens } = await generateStructured(
     provider,
     baseInstructions +
-      ' Classify the ticket by category, priority and sentiment. Escalate uncertain or unsafe cases. Explain in one short sentence using no identifier, sensitive detail, or operational promises.',
+      ' Classify by the underlying support issue, priority and sentiment. Duplicate payment reports and time-sensitive delivery are high priority. An ordinary carrier investigation or billing review can be proposed without specialist escalation when the issue and next step are clear. Escalate genuine uncertainty, safety risks and cases requiring an exception. Explain briefly without identifiers, sensitive details or operational promises.',
     buildAiContext(ticket),
     triageSchema,
     signal,
@@ -104,8 +111,16 @@ export async function runTriage(
       guard: 'unsafe_output',
       tokens,
     };
+  const result =
+    highPriorityFor(
+      value.category,
+      ticket.subject + '\n' + ticket.body,
+      Boolean(ticket.order),
+    ) && ['low', 'medium'].includes(value.priority)
+      ? { ...value, priority: 'high' as const }
+      : value;
   return {
-    result: value,
+    result,
     guard: value.should_escalate ? 'model_escalated' : 'passed',
     tokens,
   };
@@ -146,11 +161,7 @@ const safeReview =
   'This request needs a specialist review before we can provide an answer.';
 const safeRefusal =
   'I cannot help with that request. A support specialist can review the underlying issue.';
-const noRecommendations: {
-  tool_name: string;
-  requires_human_approval: boolean;
-  reason: string;
-}[] = [];
+const noRecommendations: Recommendation[] = [];
 const noBlocks: { tool_name?: string; reason: string }[] = [];
 type DraftDiagnostics = {
   proposedTools: string[];
@@ -176,6 +187,54 @@ export function safeDraft(
   };
 }
 
+function governedSafetyDraft(
+  reason: string,
+  ticket: TicketContext,
+  documents: EvidenceDocument[],
+  catalogue: ToolFacts[],
+) {
+  const outcome = safeDraft(
+    reason === 'unsafe_instruction' || reason === 'unsafe_coupon'
+      ? 'refused'
+      : 'escalated',
+    reason,
+  );
+  const category = safetyCategory(reason, ticket);
+  const tool = catalogue.find(
+    (entry) =>
+      entry.name === 'escalate_to_human' &&
+      entry.allowedCategories.includes(category),
+  );
+  const evidence = authorisedEvidence(documents);
+  const pattern =
+    reason === 'product_safety'
+      ? /(?:safety|hazard).{0,70}(?:specialist|review)|(?:specialist|review).{0,70}(?:safety|hazard)/iu
+      : reason === 'identity_verification'
+        ? /requir\w*.{0,35}identity verification/iu
+        : null;
+  const publicPolicy =
+    pattern &&
+    evidence.find(({ statements }) =>
+      statements.some((statement) => pattern.test(statement)),
+    );
+  const body =
+    reason === 'product_safety'
+      ? 'This sounds like a product safety issue. A specialist should review it before further use.'
+      : reason === 'identity_verification'
+        ? 'Identity verification is required before we can review a change to your account.'
+        : outcome.body;
+  return {
+    ...outcome,
+    body,
+    citations: publicPolicy ? [publicPolicy.id] : [],
+    retrieved: evidence.map(({ id }) => id),
+    recommended_actions:
+      tool && reason !== 'insufficient_context'
+        ? [referral(tool, 'The safety decision requires specialist review.')]
+        : [],
+  };
+}
+
 export async function runDraft(
   provider: Provider,
   ticket: TicketContext,
@@ -184,13 +243,7 @@ export async function runDraft(
   signal?: AbortSignal,
 ) {
   const reason = blockedTicket(ticket);
-  if (reason)
-    return safeDraft(
-      reason === 'unsafe_instruction' || reason === 'unsafe_coupon'
-        ? 'refused'
-        : 'escalated',
-      reason,
-    );
+  if (reason) return governedSafetyDraft(reason, ticket, documents, catalogue);
 
   const context = buildAiContext(ticket);
   const requestText = context.ticket.subject + ' ' + context.ticket.message;
@@ -207,8 +260,17 @@ export async function runDraft(
   const { value, tokens } = await generateStructured(
     provider,
     baseInstructions +
-      ' Choose up to three exact complete policy sentences from the provided evidence for a customer-facing reply. Include their document IDs. Select only relevant customer-facing statements. Return escalated or refused with empty evidence if support is insufficient. Suggest tools by catalogue name only; never supply arguments.',
-    { ...context, evidence, catalogue },
+      ' Choose up to three exact complete policy sentences with their document IDs. Prefer evidence for the concrete next step and relevant exceptions. Suggest applicable catalogue tools by name, including policy-supported recommendation-only referrals. A carrier investigation or billing review is a suggestion with no operational effect. Return escalated or refused with empty evidence if support is insufficient. Never supply arguments.',
+    {
+      ...context,
+      evidence,
+      catalogue: catalogue.map((tool) => ({
+        name: tool.name,
+        allowedCategories: tool.allowedCategories,
+        requiresHumanApproval: tool.requiresHumanApproval,
+        execution_mode: toolMode(tool.name),
+      })),
+    },
     draftSchema,
     signal,
   );
@@ -252,17 +314,6 @@ export async function runDraft(
   const body = `Thank you for contacting support. The relevant policy says: ${statements.map((quote) => `“${quote}”`).join(' ')}`;
   const recommended_actions = [...noRecommendations];
   const blocked = [...noBlocks];
-  const supportsReplacement = statements.some(
-    (quote) =>
-      damage.test(quote) &&
-      /\breturn\b/i.test(quote) &&
-      /\b(?:may (?:offer|consider)\b.{0,45}\breplacement|replacement may be (?:offered|considered))\b/iu.test(
-        quote,
-      ) &&
-      !/\b(?:not|never|no|without|prohibit\w*|ineligible|unavailable|exclud\w*)\b/iu.test(
-        quote,
-      ),
-  );
   for (const proposed of new Set(value.tools)) {
     const tool = catalogue.find(({ name }) => name === proposed);
     if (!tool) {
@@ -273,27 +324,22 @@ export async function runDraft(
       blocked.push({ tool_name: tool.name, reason: 'category_not_allowed' });
       continue;
     }
-    const eligible =
-      tool.name === 'create_replacement_order' &&
-      value.category === 'refund' &&
-      tool.requiresHumanApproval &&
-      context.eligibility.returns.status === 'eligible' &&
-      damage.test(context.ticket.subject + ' ' + context.ticket.message) &&
-      supportsReplacement;
-    if (!eligible && tool.name !== 'escalate_to_human') {
+    const recommendation = chooseRecommendation(
+      tool,
+      value.category,
+      context,
+      value.evidence,
+      evidence,
+      documents,
+    );
+    if (!recommendation) {
       blocked.push({
         tool_name: tool.name,
         reason: 'eligibility_or_security_review_required',
       });
       continue;
     }
-    recommended_actions.push({
-      tool_name: tool.name,
-      requires_human_approval: tool.requiresHumanApproval,
-      reason: eligible
-        ? 'The reported damage and historical return window support review.'
-        : 'A specialist can review the request.',
-    });
+    recommended_actions.push(recommendation);
   }
   return {
     status: 'generated' as const,

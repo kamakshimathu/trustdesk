@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { findEvidence } from '../ai/context.js';
-import { preflight } from '../ai/guardrails.js';
+import { draftInputs } from '../ai/draft-inputs.js';
 import { ProviderError, type Provider } from '../ai/provider.js';
 import { runDraft, runTriage } from '../ai/workflow.js';
 import {
@@ -105,27 +104,10 @@ export async function observeCase(
     runTriage(provider, context),
   );
   observation.draft = await stage('draft', async () => {
-    const blocked = preflight(
-      context.subject + '\n' + context.body,
-      context.customer.verified,
-    );
-    const [documents, catalogue] = blocked
-      ? [[], []]
-      : await Promise.all([
-          findEvidence(database, context.subject, context.body, source.corpus),
-          source.syntheticTools ??
-            database.toolDefinition.findMany({
-              select: {
-                name: true,
-                allowedCategories: true,
-                requiresHumanApproval: true,
-                requiredFields: true,
-                riskLevel: true,
-                maxAmountInr: true,
-              },
-              orderBy: { name: 'asc' },
-            }),
-        ]);
+    const { documents, catalogue } = await draftInputs(database, context, {
+      corpus: source.corpus,
+      catalogue: source.syntheticTools,
+    });
     observation.consideredDocuments = documents.map(({ id }) => id);
     return runDraft(provider, context, documents, catalogue);
   });
