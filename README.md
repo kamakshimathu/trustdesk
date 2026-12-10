@@ -1,0 +1,77 @@
+# TrustDesk
+
+TrustDesk is an AI support operations capstone. The finished workflow will help a support agent triage tickets, write policy-grounded replies, and review a simulated replacement before it can execute.
+
+Milestone 1 includes the Express API foundation, a Next.js placeholder, PostgreSQL migrations, validated Airtribe data ingestion, and foundation tests. The runtime API currently serves `GET /health` and `GET /ready`. Ticket APIs, authentication, retrieval, AI workflows, action execution, and the evaluation runner are planned.
+
+## Prerequisites
+
+- Node.js 24 or 26, npm 11 or newer, and Git. The local foundation was checked on Node.js 26.15.0 and npm 11.21.3.
+- Docker with Compose v2 or newer and the `postgres:17` image. Run `docker pull postgres:17` if you need the image.
+- Python 3 for the optional upstream validator.
+
+The commands below use PowerShell. Use `npm` in other shells and `cp .env.example .env` in POSIX shells.
+
+## Local setup
+
+```powershell
+Copy-Item .env.example .env
+npm.cmd ci --engine-strict
+npm.cmd run data:fetch
+python .reference/airtribe/scripts/validate_pack.py
+docker compose up -d --pull never --wait
+npm.cmd run db:generate
+npm.cmd run db:migrate
+npm.cmd run db:seed
+```
+
+Run `Copy-Item` on first setup. The example credentials are for local development. To use a different host port, set `POSTGRES_PORT` and update the port in `DATABASE_URL`. The database binds to localhost and keeps its data in the `trustdesk_postgres-data` named volume. Use `docker compose ps` to view readiness and `docker compose stop` to stop the service and keep the volume.
+
+The acquisition script retrieves the audited Airtribe revision under the ignored `.reference/airtribe` directory. A seed validates the complete source pack before making database changes and inserts missing rows keyed by canonical IDs. Re-running it preserves existing rows and reports table counts. To import a changed upstream release, review the diff and plan any updates or deletions explicitly.
+
+## Run locally
+
+Run each command in its own terminal.
+
+```powershell
+npm.cmd run dev:api
+npm.cmd run dev:web
+```
+
+The frontend is at `http://127.0.0.1:3000`. The API is at `http://127.0.0.1:3001` by default.
+
+| Endpoint      | Response                                                               |
+| ------------- | ---------------------------------------------------------------------- |
+| `GET /health` | HTTP 200 when the API is serving requests                              |
+| `GET /ready`  | HTTP 200 after a PostgreSQL query succeeds, or HTTP 503 if unavailable |
+
+For production-mode local smoke tests, run `npm.cmd run build`, then `npm.cmd run start:api` and `npm.cmd run start:web` in separate terminals.
+
+## Verification
+
+Create the dedicated integration-test database once when using the sample Compose credentials. Substitute your configured `POSTGRES_USER` if you changed it.
+
+```powershell
+docker compose exec -T db createdb -U trustdesk trustdesk_test
+npm.cmd run test
+npm.cmd run lint
+npm.cmd run format:check
+npm.cmd run typecheck
+npm.cmd run build
+```
+
+The integration tests deploy the checked-in migration to a randomly named schema inside `trustdesk_test` and remove that schema afterward. The development database is outside that cleanup. Use `npm.cmd run test:unit` for the suite that does not require PostgreSQL.
+
+## Repository layout
+
+| Path                       | Purpose                                                            |
+| -------------------------- | ------------------------------------------------------------------ |
+| `apps/api`                 | Express app, Prisma schema and migrations, seed command, and tests |
+| `apps/web`                 | Next.js App Router application                                     |
+| `docs`                     | Requirements audit, architecture, and implementation plan          |
+| `scripts`                  | Acquisition script for the official data pack                      |
+| `.reference/airtribe/data` | Local, ignored Airtribe fixtures and knowledge documents           |
+
+See [requirements](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), and the [implementation plan](docs/IMPLEMENTATION-PLAN.md).
+
+TrustDesk is based on Airtribe’s [TrustDesk capstone case study](https://github.com/airtribe-projects/trustdesk-capstone). The case study, datasets, policies, and upstream scripts are obtained from Airtribe for local use.

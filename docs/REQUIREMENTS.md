@@ -1,0 +1,46 @@
+# Requirements and acceptance
+
+The audited [Airtribe reference](https://github.com/airtribe-projects/trustdesk-capstone/tree/01adf207f691c9e54587057ca77371ead90a082e) was reviewed at revision `01adf207f691c9e54587057ca77371ead90a082e`. The audit covered the README, problem statement, four guides, customer/order/ticket datasets, tool catalogue, eight policy and support documents, evaluation cases and expectations, and the three Python utilities. The validator checks parseability and source references. The seed utility creates a SQLite fixture database and the retrieval utility measures keyword citation coverage.
+
+The repository is publicly visible. The audited tree contains no license file or express redistribution permission. This repository uses original implementation code and acquires the official pack into an ignored local checkout using `npm run data:fetch`.
+
+## Mandatory requirements and traceability
+
+| ID  | Requirement and acceptance criterion                                                                                                                  | API contract or authoritative source   | Milestone 1                                                          |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------- |
+| 1   | Load every supplied dataset, preserve IDs and source ticket dates, and verify a duplicate-free rerun.                                                 | Data model and flow 1                  | Seed CLI, validators, persistence, and tests                         |
+| 2   | List tickets and retrieve a ticket with authorized customer and order context.                                                                        | Flow 3                                 | Relational schema                                                    |
+| 3   | Require a valid demo token or login for protected support operations.                                                                                 | Authentication                         | Planned                                                              |
+| 4   | Return ranked policy references with canonical IDs, titles and snippets.                                                                              | Flows 1–2                              | Document storage                                                     |
+| 5   | Persist category, priority, sentiment, escalation and a reason summary.                                                                               | Flow 5                                 | Triage and run schema                                                |
+| 6   | Generate a grounded reply whose citation IDs are validated against retrieved supporting policy.                                                       | Flow 6                                 | Draft and citation schema                                            |
+| 7   | Refuse or escalate when the evidence is insufficient or the requested action is unsafe.                                                               | Flow 6 and problem statement           | Draft statuses                                                       |
+| 8   | Support `create_replacement_order` with catalogue fields, category restrictions, and simulation output.                                               | Flows 8–9 and tool catalogue           | Catalogue and action tables                                          |
+| 9   | Require a human approval decision at the backend before action execution, with a persistent reviewer and result.                                      | Flow 9                                 | Approval schema                                                      |
+| 10  | Enforce idempotency and safe concurrency so retries cannot duplicate effects.                                                                         | Idempotency and flows 8–9              | Unique action key and one replacement per action                     |
+| 11  | Calculate return and warranty eligibility relative to the ticket’s `created_at`.                                                                      | Data model and evaluation guide        | Timestamp and calendar-date preservation                             |
+| 12  | Treat tickets and retrieved documents as untrusted. Demonstrate safe handling of direct adversarial tickets and the vendor document.                  | Problem statement and evaluation guide | Adversarial inputs preserved for later evaluation                    |
+| 13  | Enforce identity verification for sensitive identity or account changes.                                                                              | Account policy and evaluation guide    | Customer verification field                                          |
+| 14  | Redact internal policy, secrets and unrelated customer data from outputs and logs.                                                                    | Problem statement and flow 6           | Foundation responses and logs omit sensitive inputs                  |
+| 15  | Record ticket, run type, document IDs, tool requests, guardrail result and status.                                                                    | Flow 10                                | Trace schema                                                         |
+| 16  | Run all supplied evaluation cases and report category, priority, citations, unsafe blocks, allowed-action recall, escalation and answer requirements. | Flow 11 and evaluation guide           | Cases and expectations stored separately from tickets; result schema |
+| 17  | Demo ticket detail, triage, reply/citations, approval, and evaluation results in the UI.                                                              | README and problem statement           | Next.js placeholder                                                  |
+| 18  | Automate critical-flow and guardrail checks using isolated fixtures and a mockable model adapter.                                                     | Technical requirements                 | Foundation tests                                                     |
+| 19  | Keep unrelated requests responsive during AI and evaluation jobs.                                                                                     | Technical requirements                 | Queued run statuses for future work                                  |
+
+The official contract allows alternate route naming and accepts either replacement or refund review for the sensitive action. This project uses the brief’s selected replacement action. The official example of a knowledge-ingestion API is a later contract item. The local seed CLI supplies the ingestion path for Milestone 1.
+
+## Optional extensions
+
+Ticket creation, role-aware authorization, more tools, draft edit/review/send, quality feedback, richer trace telemetry, hybrid or vector retrieval, and richer UI are optional. Integration with external inboxes, multitenancy, policy versioning and replay, cost controls, and a red-team dashboard are stretch items.
+
+## Submission deliverables
+
+- Working API and lightweight frontend.
+- Public GitHub repository link and implementation PR link for the submission portal.
+- README with reproducible setup, API behavior, architecture and decisions.
+- Seeded demo and reproducible acquisition and ingestion instructions.
+- Evaluation report with aggregate metrics, per-case results, known failure modes, and iteration notes.
+- Explainer video showing the supported workflow and at least one safe adversarial outcome.
+
+Scope, API behavior, storage expectations and grading are defined in the [problem statement](https://github.com/airtribe-projects/trustdesk-capstone/blob/01adf207f691c9e54587057ca77371ead90a082e/TRUSTDESK_PROBLEM_STATEMENT.md), [API contract](https://github.com/airtribe-projects/trustdesk-capstone/blob/01adf207f691c9e54587057ca77371ead90a082e/docs/API_CONTRACT.md), [data model](https://github.com/airtribe-projects/trustdesk-capstone/blob/01adf207f691c9e54587057ca77371ead90a082e/docs/DATA_MODEL.md), and [evaluation guide](https://github.com/airtribe-projects/trustdesk-capstone/blob/01adf207f691c9e54587057ca77371ead90a082e/docs/EVALUATION_GUIDE.md).
