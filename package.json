@@ -21,6 +21,7 @@
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm test -w @trustdesk/api",
     "test:unit": "npm run test:unit -w @trustdesk/api",
+    "test:browser": "node scripts/frontend-smoke.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -37,6 +38,7 @@
   "devDependencies": {
     "@types/node": "26.6.11",
     "eslint": "10.16.0",
+    "playwright-core": "1.65.2",
     "prettier": "3.10.2",
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0"

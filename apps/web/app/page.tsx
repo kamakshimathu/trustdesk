@@ -1,11 +1,5 @@
-import { SessionCheck } from './session-check';
+import { redirect } from 'next/navigation';
 
 export default function Home() {
-  return (
-    <main>
-      <h1>TrustDesk</h1>
-      <p>AI Support Operations Agent</p>
-      <SessionCheck />
-    </main>
-  );
+  redirect('/overview');
 }

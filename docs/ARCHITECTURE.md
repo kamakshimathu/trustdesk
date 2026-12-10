@@ -1,6 +1,6 @@
 # Architecture
 
-TrustDesk is an npm workspaces monorepo with an Express modular monolith, a separate Next.js application, and one PostgreSQL service. The API keeps HTTP bootstrap, environment validation, database setup and ingestion separate. Future ticket, retrieval, agent, action and evaluation modules can share the same database and transaction boundary.
+TrustDesk is an npm workspaces monorepo with an Express modular monolith, a separate Next.js application, and one PostgreSQL service. The API keeps HTTP bootstrap, environment validation, database setup and ingestion separate. Ticket, retrieval, agent, action and evaluation modules share the same database and transaction boundary.
 
 ## Data and ingestion
 
@@ -14,9 +14,11 @@ Draft citations link to policy IDs. Actions have unique idempotency keys and per
 
 The API binds to localhost. Liveness checks the HTTP process, while readiness issues a bounded PostgreSQL query. Each request receives a server-generated identifier. Logs contain the identifier, status, duration and event name. Error responses use stable codes and omit raw database errors and stack traces. SIGINT and SIGTERM stop intake, drain active requests and disconnect the database.
 
-One bearer-token middleware protects the `/api/v1` router and supplies a demo actor ID. The web app proxies same-origin API requests to the local backend. Its access check sends the supplied token in the request header and clears the form. Health and readiness remain public.
+One bearer-token middleware protects the `/api/v1` router and supplies a demo actor ID. Next verifies sign-in through that middleware and stores a host-only HttpOnly session cookie. The same-origin proxy checks the origin on browser mutations and forwards the session as a bearer header to the loopback API. Health and readiness remain public.
 
 The test suite provisions unique schemas in a dedicated PostgreSQL test database. It deploys the actual migrations and uses original synthetic fixtures.
+
+The authenticated workspace read models provide inbox search and paging, latest persisted triage and drafts, overview counts, action history and recent traces. They preserve the existing mutation contracts. The browser builds a stable request key from the ticket, source draft, order and SKU. PostgreSQL remains the authority for approval, eligibility and idempotency. See the [frontend guide](FRONTEND-GUIDE.md) for the page and test inventory.
 
 ## Knowledge retrieval
 

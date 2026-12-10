@@ -1,4 +1,6 @@
 import express, { Router, type RequestHandler } from 'express';
+import { z } from 'zod';
+import { ActionStatus } from '../generated/prisma/enums.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { HttpError, validate } from '../http/errors.js';
 import {
@@ -24,6 +26,15 @@ const requireJson: RequestHandler = (req, _res, next) => {
 export function createActionRouter(database: PrismaClient) {
   const router = Router();
   const service = createActionService(database);
+
+  router.get('/tool-actions', async (req, res) => {
+    const { status } = validate(
+      z.strictObject({ status: z.enum(ActionStatus).optional() }),
+      req.query,
+      'action filter',
+    );
+    res.json(await service.listWorkspace(status));
+  });
 
   router.post('/tool-actions', requireJson, parseJson, async (req, res) => {
     validate(emptyRequest, req.query, 'query');

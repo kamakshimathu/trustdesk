@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
+import { ActionStatus } from '../generated/prisma/enums.js';
 import { sanitise, unsafeOutput } from '../ai/guardrails.js';
 import { HttpError } from '../http/errors.js';
 import {
@@ -322,6 +323,20 @@ export function createActionService(database: PrismaClient) {
       });
       if (!action) throw new HttpError(404, 'NOT_FOUND', 'Action not found.');
       return actionView(action);
+    },
+
+    async listWorkspace(status?: ActionStatus) {
+      const rows = await database.toolAction.findMany({
+        where: status ? { status } : undefined,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 101,
+        include: inspection,
+      });
+      return {
+        actions: rows.slice(0, 100).map(actionView),
+        hasMore: rows.length > 100,
+        statuses: Object.values(ActionStatus),
+      };
     },
 
     async list(ticketId: string) {

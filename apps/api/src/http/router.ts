@@ -14,6 +14,7 @@ import {
 import { getBusinessContext, listTickets } from '../tickets/service.js';
 import { requireDemoActor, type DemoAuth } from './auth.js';
 import { HttpError, validate } from './errors.js';
+import { createWorkspaceRouter } from './workspace.js';
 
 export interface ApiDependencies {
   database: PrismaClient;
@@ -90,6 +91,7 @@ export function createApiRouter({
 }: ApiDependencies) {
   const api = Router();
   api.use(requireDemoActor(auth));
+  api.use(createWorkspaceRouter(database));
   api.use(createActionRouter(database));
   api.use(
     createEvaluationRouter(
