@@ -12,4 +12,6 @@ Milestone 6 adds the authenticated support workspace, the staff views of persist
 
 Milestone 7 covers interaction reliability, hosted data boundaries, accessible evidence inspection, evaluation deltas, trace filtering and repeatable local demonstration. The [QA report](QA-REPORT.md) records change rationale and verification.
 
+Release verification adds a clean-install check, a final [assessment matrix](REQUIREMENTS.md), and the [publication plan](RELEASE-READINESS.md).
+
 The evaluation runner compares results after production workflows return. Keep the official expected labels and per-case answers outside runtime model inputs. Prioritize the acceptance criteria in the requirements matrix before pursuing optional features.

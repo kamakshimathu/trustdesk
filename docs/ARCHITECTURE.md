@@ -1,33 +1,48 @@
 # Architecture
 
-TrustDesk is an npm workspaces monorepo with an Express modular monolith, a separate Next.js application, and one PostgreSQL service. The API keeps HTTP bootstrap, environment validation, database setup and ingestion separate. Ticket, retrieval, agent, action and evaluation modules share the same database and transaction boundary.
+TrustDesk is an npm workspaces monorepo. Next.js supplies the operator workspace, Express owns business operations, and Prisma connects to PostgreSQL. Ticket, retrieval, AI, action, and evaluation modules share the same database.
 
-## Data and ingestion
+```mermaid
+flowchart TD
+    Browser["Operator browser"] --> Web["Next.js UI and demo session"]
+    Web -->|"Same-origin requests and loopback bearer proxy"| API["Express /api/v1"]
+    API --> Context["Ticket, customer and order context"]
+    API --> Retrieval["Trust-filtered full-text search"]
+    Context --> AI["Triage and grounded draft"]
+    Retrieval --> AI
+    AI --> Adapter["Provider adapter: local mock or Gemini"]
+    Adapter --> Validation["Zod and deterministic checks"]
+    Validation --> Audit["Saved results, citations and traces"]
+    Validation --> Review["Recommendation or human review request"]
+    Review --> Execute["Approval-gated replacement transaction"]
+    API --> Eval["Asynchronous evaluation runner"]
+    Eval -->|"Uses generation and scores afterward"| AI
+    Eval --> Audit
+    Context --> DB["Prisma and PostgreSQL"]
+    Retrieval --> DB
+    Audit --> DB
+    Execute --> DB
+```
 
-Prisma migrations define PostgreSQL tables and foreign keys. Canonical customer, order, ticket, policy, tool and evaluation IDs are primary keys. Order items use the order ID and their zero-based source position. A composite foreign key ensures a ticket’s optional order belongs to its customer. Source dates use PostgreSQL `date`. Original ticket timestamps retain both the absolute instant and the original ISO text with its offset.
+## HTTP and data flow
 
-The seed command parses JSON, JSONL and Markdown metadata and validates required fields, unique keys and references before writing. It acquires a transaction-level advisory lock and inserts missing records in dependency order. A failed seed rolls back in full. An immutable seed can be rerun without overwriting runtime records. Evaluation expectations live in dedicated ticket expectation and case tables. The shared ticket-context projection selects runtime fields explicitly and excludes customer names, email addresses and evaluation data.
+The API binds to loopback. One bearer-token middleware protects `/api/v1` and assigns the configured shared demo actor. Next.js verifies sign-in through the API and sets a host-only HttpOnly session cookie with SameSite Strict. Browser mutations require an origin match before the proxy forwards bearer authentication. Health and readiness stay public. Logs record request identifiers, status and timings. Error bodies omit raw database errors and stack traces.
 
-Draft citations link to policy IDs. Actions have unique idempotency keys and persistent approval and execution state. A replacement links uniquely to an action and to an order item. Execution revalidates policy and approval, locks the action row, and commits the replacement plus execution audit in one transaction.
+Prisma migrations enforce relations for tickets, customers, orders, drafts, citations, actions, approvals, and traces. The seed validates the complete pack, takes an advisory lock, and inserts missing rows keyed by canonical IDs. Original ticket timestamps retain their offset, and policy dates stay date-only values. Production context deliberately selects only necessary business fields. Evaluation labels stay in dedicated tables and are loaded after inference for scoring.
 
-## HTTP and operation
+The trusted document index ranks policy titles and bodies using PostgreSQL full-text search. Uploads enter quarantine. Customer-facing citations can use eligible policy bodies. The [API and retrieval guide](API-AND-RETRIEVAL.md) describes the trust boundary.
 
-The API binds to localhost. Liveness checks the HTTP process, while readiness issues a bounded PostgreSQL query. Each request receives a server-generated identifier. Logs contain the identifier, status, duration and event name. Error responses use stable codes and omit raw database errors and stack traces. SIGINT and SIGTERM stop intake, drain active requests and disconnect the database.
+The orchestration service records a run, builds minimal context, and invokes a bounded provider adapter. Typed results are checked independently of the model. Safe drafts use verified policy statements and citation IDs. Refusals, escalations, tool decisions, and provider failures appear in persisted traces.
 
-One bearer-token middleware protects the `/api/v1` router and supplies a demo actor ID. Next verifies sign-in through that middleware and stores a host-only HttpOnly session cookie. The same-origin proxy checks the origin on browser mutations and forwards the session as a bearer header to the loopback API. Health and readiness remain public.
+## Decisions and trade-offs
 
-The test suite provisions unique schemas in a dedicated PostgreSQL test database. It deploys the actual migrations and uses original synthetic fixtures.
+| Decision                                       | Reason and trade-off                                                                                                                                                                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL full-text search                    | The small policy corpus benefits from indexed lexical ranking, deterministic tie-breaking, and trust filters in the same data store. Unfamiliar paraphrases can still miss relevant documents.                                                                        |
+| Separate recommendation and execution          | Model output is advisory. The server permits manual referrals or an approval-gated request. Execution rechecks approval and policy and commits the simulated replacement and audit together.                                                                          |
+| Deterministic eligibility and historical dates | Source dates, item restrictions, and customer verification are business facts. Evaluating them at the ticket timestamp keeps policy decisions reproducible as time passes.                                                                                            |
+| Transactional idempotency                      | A unique request key and row locks coordinate retries. An executed action returns its persisted result. A failed transaction cannot leave a replacement without a matching action record.                                                                             |
+| Local mock and restricted Gemini               | The mock makes tests and instructor demos repeatable. Hosted inference is useful on authorized independent synthetic data. Imported tickets and official policy sources stay outside the ordinary hosted path, and the evaluation runner has its own permission gate. |
+| In-process execution                           | Bounded asynchronous provider calls and one active evaluation keep the local demo simple. The overlap guard is per API process. Interrupted evaluations retain progress and require an explicit restart procedure.                                                    |
 
-The authenticated workspace read models provide inbox search and paging, latest persisted triage and drafts, overview counts, action history and recent traces. They preserve the existing mutation contracts. The browser builds a stable request key from the ticket, source draft, order and SKU. PostgreSQL remains the authority for approval, eligibility and idempotency. See the [frontend guide](FRONTEND-GUIDE.md) for the page and test inventory.
-
-AI submissions are guarded per ticket and stage in the local API process. The browser keeps the operation locked through its persisted refresh and cancels obsolete reads. Provider metadata reports whether the configured provider may process the current ticket. Hosted inference rejects imported tickets and excludes official policy IDs and source paths. Review evidence uses the request's original draft and current authorization of cited documents.
-
-## Knowledge retrieval
-
-The additive knowledge migration records trust status and reason, retains source fields, and records the demo actor for future uploads. The seed and API uploader share a write lock. The API treats uploads as quarantined until a future review workflow assigns policy authority. The pinned reference classifies trusted sources by canonical ID and source path.
-
-PostgreSQL ranks eligible policies with an English full-text expression over weighted titles and bodies, backed by a partial GIN index. Lookup accepts text as a parameter and sorts tied scores by document ID. The internal services can assemble ticket context or retrieve evidence directly. The raw search uses the same configured schema as Prisma. The [API and retrieval guide](API-AND-RETRIEVAL.md) describes the trust boundary.
-
-## AI orchestration
-
-The orchestration service opens a run record, projects minimal business facts, and awaits a bounded provider outside any database transaction. Gemini and mock transports share a structured response boundary. Local safety rules intercept unsafe tickets and keep private fields out of model context. Drafts render validated whole policy statements, and the backend validates recommendations independently. Final results and trace updates are transactional. Action review and execution are separate services invoked by authenticated routes. The evaluation runner invokes the same generation and safety functions in an independent read-only workflow for operational data. Expected labels are queried only after both stages finish. Run progress and case scores are committed together. PostgreSQL admits one queued or running evaluation across this database. See the [evaluation guide](EVALUATION-GUIDE.md).
+The [frontend guide](FRONTEND-GUIDE.md), [tool actions guide](TOOL-ACTIONS.md), and [evaluation guide](EVALUATION-GUIDE.md) cover the corresponding workflows and API routes.

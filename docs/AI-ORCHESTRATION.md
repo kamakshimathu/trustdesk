@@ -18,7 +18,7 @@ AI_ALLOW_HOSTED_CONTEXT=false
 
 For local Gemini connectivity, set `GEMINI_API_KEY` privately and run `npm run ai:verify`. It uses the officially documented [Gemini 3.5 Flash-Lite model ID](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) and the pinned official Google Gen AI SDK. It uses original synthetic data, allows up to four requests with zero retries, and prints only sanitized verification status and attempt counts. The ordinary test suite uses mocks. A configured Gemini provider never falls back to a mock.
 
-Google’s [Gemini API terms](https://aistudio.google.com/docs/terms) restrict sending sensitive, confidential, or personal information to unpaid services. The Airtribe pack has no established hosted processing permission. Gemini database-context access is disabled by default. Even with `AI_ALLOW_HOSTED_CONTEXT=true`, the normal API rejects imported tickets with retained source timestamps and excludes official policy source paths. Enable the opt-in only for data independently authorized for hosted processing. The synthetic verification command uses an independent in-memory example and keeps official texts and records local.
+The Airtribe pack stays local because hosted processing permission has not been established. Gemini database-context access is disabled by default. With `AI_ALLOW_HOSTED_CONTEXT=true`, the normal API still rejects seeded tickets using source timestamps and seed provenance and excludes official policy IDs and paths. Enable the opt-in only for data independently authorized for hosted processing. The synthetic verification command uses an independent in-memory example. Review the [Gemini API terms](https://aistudio.google.com/docs/terms) before enabling hosted requests.
 
 The default limiter allows 12 attempts per rolling minute, including retries, and at most three concurrent provider operations. A 12-second default deadline bounds the entire call and retry sequence. Only network and transient server failures are retried. Quota responses are returned without retries. The single-process limiter neither meters tokens nor enforces quotas across process restarts or multiple instances. Provider failures are normalized and never return raw provider exceptions.
 
@@ -39,7 +39,7 @@ $draft = Invoke-RestMethod "$trustDeskRoot/tickets/tkt_9001/draft-reply" -Method
 Invoke-RestMethod "$trustDeskRoot/agent-runs/$($draft.run_id)" -Headers $trustDeskHeaders
 ```
 
-Each POST creates an independent run. Triage categories and priorities match the official contract. Supported sentiments are neutral, frustrated, worried, and positive. A draft is generated, refused, or escalated. Provider errors return a normalized error, run ID, and escalation flag. Draft provider failures also persist a safe escalation draft. Traces omit complete prompts, raw provider errors, and raw model responses.
+Each accepted POST creates an independent run. An overlapping submission for the same ticket and stage returns HTTP 409. Triage categories and priorities match the official contract. Supported sentiments are neutral, frustrated, worried, and positive. A draft is generated, refused, or escalated. Provider errors return a normalized error, run ID, and escalation flag. Draft provider failures also persist a safe escalation draft. Traces omit complete prompts, raw provider errors, and raw model responses.
 
 ## Retrieval and guardrails
 
@@ -55,4 +55,4 @@ Recommendations are descriptive records with no executable arguments. The server
 
 Deterministic safety responses can cite an eligible public policy passage for product safety or identity verification. The safety response remains server-authored. Internal playbook and quarantined content are excluded.
 
-Migration `20261210000300_ai_run_metadata` adds start time, provider, model, actor, latency, error category and token usage to the existing run table. The service performs inference outside database transactions and joins final result and trace updates in a short transaction. Approval audit, operational tool records, and evaluation reporting remain later work.
+Migration `20261210000300_ai_run_metadata` adds start time, provider, model, actor, latency, error category and token usage to the run table. Inference runs outside database transactions, and the final result and trace update commit together. See the [tool actions audit](TOOL-ACTIONS.md#database-consistency) and [evaluation guide](EVALUATION-GUIDE.md) for downstream records.

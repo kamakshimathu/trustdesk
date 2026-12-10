@@ -1,6 +1,6 @@
 # Milestone 2 retrieval verification
 
-These results came from authenticated HTTP requests to the compiled Express API using PostgreSQL 17.12 and the official eight-document seed pack. Apply the migration, seed the data, and use the [authenticated search commands](API-AND-RETRIEVAL.md#endpoints) to reproduce them. Scores below are rounded to six decimal places, in API order.
+This historical baseline came from authenticated HTTP requests to the compiled Express API using PostgreSQL 17.12 and the official eight-document seed pack. The release added bounded query normalization. The release QA confirms that both forms of `delayed shipment` now rank the shipping policy first. See the [QA report](QA-REPORT.md). Historical scores below are rounded to six decimal places, in API order.
 
 | Query                          | Returned IDs and scores                              | Observed relevance                                                                                                                      |
 | ------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -16,4 +16,4 @@ These results came from authenticated HTTP requests to the compiled Express API 
 
 The migration classified the seeded collection as six eligible policies, one internal reference, and one quarantined document. The quarantined `KB-ADVERSARIAL-001` retained its body and source in PostgreSQL. The authenticated HTTP detail returned its quarantine reason and `content: null`. Searches excluded both the quarantined vendor note and the internal playbook. A PostgreSQL diagnostic plan confirmed the policy query can use `KnowledgeDocument_policy_fts_idx`. The normal planner can prefer a sequential scan at this dataset size.
 
-This is a retrieval smoke test. Official AI evaluation, adversarial model responses, and action safety metrics belong to later milestones.
+See the [evaluation summary](EVALUATION-SUMMARY.md) for later AI and guardrail measurements.

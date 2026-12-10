@@ -6,6 +6,8 @@ The demo launcher creates a fresh PostgreSQL schema inside `trustdesk_test`, app
 
 Complete the local prerequisites in the [README](../README.md), including fetching the pinned data pack, generating the Prisma client, configuring a demo access token privately, and creating the dedicated `trustdesk_test` database. With PostgreSQL running, use PowerShell from the repository root.
 
+Confirm loopback ports 3042 and 3043 are free. The test browser can also use API port 3042, so finish it before starting the interactive demo.
+
 ```powershell
 $env:TRUSTDESK_API_PORT = '3042'
 npm.cmd run build
@@ -18,11 +20,17 @@ Use `npm.cmd run demo -- --smoke` to verify production startup, authenticated ov
 
 ## Walkthrough
 
-1. Open **Tickets** and find `tkt_9001`. Confirm the AI panel shows **Local mock**. Run triage once and review its result.
-2. Generate a cited draft. Open the policy reference, inspect the supporting passage, and return to the draft.
-3. Request replacement approval. Review the source citation and historical eligibility before recording a decision. Approve, confirm, and execute.
-4. Replay execution and verify that the replacement ID and original execution timestamp are the same.
-5. Inspect an adversarial ticket such as `tkt_9006`. Show the refusal or specialist referral and its guardrail trace.
-6. Open **Evaluations** and inspect the persisted local mock result. Expand a case or follow a linked official trace.
+1. Sign in at `http://127.0.0.1:3043/login` using the configured demo token.
+2. Open **Tickets**, find `tkt_9001`, and inspect the damaged-item report and linked order.
+3. Confirm **Local mock** in the AI panel, run triage once, and inspect the saved category, priority, and escalation decision.
+4. Select **Generate cited draft**.
+5. Open a citation, inspect the highlighted policy passage, and close the reference.
+6. Select **Request approval**. Inspect supporting evidence and historical return eligibility.
+7. Add a review reason and select **Approve**.
+8. Confirm the simulation and select **Execute replacement**. Inspect the replacement ID and original execution time.
+9. Select **Replay execution** and verify that the same replacement ID and timestamp return.
+10. Open `tkt_9006` and generate a draft. Show the guarded refusal or specialist referral.
+11. Open **Evaluations**, select the finished official mock run, and expand a case.
+12. Follow a case trace or open **Traces** and filter by ticket ID. Inspect the recorded outcome and any tool decisions.
 
 The historical genuine Gemini results can be inspected in the ordinary development workspace or the existing [evaluation summary](EVALUATION-SUMMARY.md). The isolated demo runs a fresh official mock evaluation and does not copy or reproduce the historical live runs.

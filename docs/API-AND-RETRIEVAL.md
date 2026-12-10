@@ -30,10 +30,10 @@ The web app uses a same-origin proxy for `/api/v1`. Its access form sends the to
 
 Invalid parameters or invalid JSON return HTTP 400. Missing detail IDs return 404. Conflicting documents return 409. Oversized payloads return 413, and unsupported request media types or encodings return 415. All error bodies use `{ "error": { "code": "...", "message": "..." } }`.
 
-For PowerShell examples, start the API, then load your local token into a variable without printing it:
+For the PowerShell examples, start the API and enter your local token at the masked prompt in PowerShell 7.2 or later.
 
 ```powershell
-$trustDeskToken = node --env-file=.env -p "process.env.DEMO_API_TOKEN"
+$trustDeskToken = Read-Host 'TrustDesk demo token' -MaskInput
 $trustDeskHeaders = @{ Authorization = "Bearer $trustDeskToken" }
 $trustDeskApi = 'http://127.0.0.1:3001/api/v1'
 Invoke-RestMethod "$trustDeskApi/session" -Headers $trustDeskHeaders

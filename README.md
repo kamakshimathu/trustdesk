@@ -1,104 +1,112 @@
 # TrustDesk
 
-npm.cmd run test:browser
-TrustDesk is an AI support operations workspace for triaging tickets, drafting policy-grounded replies, reviewing simulated replacements and inspecting evaluation evidence.
+TrustDesk is a local AI-assisted support workspace. An operator can triage a ticket, inspect a policy-grounded draft, and review a replacement request before it can execute. Every simulated replacement, review decision, and AI run has a persistent audit record.
 
-The Next.js dashboard connects to the Express API for the complete demo workflow, including policy search, AI triage and grounded drafts, persistent approval and replay, and evaluation and trace inspection. Follow the [frontend guide](docs/FRONTEND-GUIDE.md) for an instructor walkthrough and browser verification.
+Built for the [Airtribe TrustDesk capstone](https://github.com/airtribe-projects/trustdesk-capstone/tree/01adf207f691c9e54587057ca77371ead90a082e).
 
-Use the [isolated demonstration guide](docs/DEMO-GUIDE.md) for a clean local rehearsal and the [QA report](docs/QA-REPORT.md) for the release verification.
+## What it does
 
-## Prerequisites
+- Unified inbox with ticket filters, customer verification, order context, and historical return and warranty eligibility.
+- AI triage and cited drafts backed by PostgreSQL full-text search, with refusal or escalation when supporting evidence is insufficient.
+- Recommendation-only referrals and one approval-gated action, `create_replacement_order`. Execution is simulated, and replay returns the stored result.
+- Evaluation history and inspectable traces for model runs, retrieval, guardrails, review, and execution.
 
-- Node.js 24 or 26, npm 11 or newer, and Git. The local foundation was checked on Node.js 26.15.0 and npm 11.21.3.
-- Docker with Compose v2 or newer and the `postgres:17` image. Run `docker pull postgres:17` if you need the image.
-- Python 3 for the optional upstream validator.
+## Architecture
 
-The commands below use PowerShell. Use `npm` in other shells and `cp .env.example .env` in POSIX shells.
+```mermaid
+flowchart LR
+    Browser --> Next["Next.js workspace and session proxy"]
+    Next --> API["Express API"]
+    API --> DB["Prisma and PostgreSQL"]
+    API --> AI["Mock or Gemini provider"]
+    API --> Gate["Policy checks and human approval"]
+    Gate --> DB
+```
 
-## Local setup
+The monorepo uses Next.js, React, TypeScript, Express, Zod, Prisma, PostgreSQL 17, Docker Compose, Vitest, Supertest, and Playwright Core. PostgreSQL supplies both persistence and indexed policy lookup. The backend enforces eligibility, approval, and replay independently of model output. See the [architecture guide](docs/ARCHITECTURE.md).
+
+| Path       | Contents                                                           |
+| ---------- | ------------------------------------------------------------------ |
+| `apps/web` | Support UI and same-origin API proxy                               |
+| `apps/api` | REST API, Prisma migrations and seed, AI workflows and evaluations |
+| `scripts`  | Reference acquisition, browser verification and isolated demo      |
+| `docs`     | Engineering, evaluation, setup and release evidence                |
+
+## Quick start
+
+Install **Node.js 24 or 26**, **npm 11+**, Git, and Docker with Compose v2. Use Python 3 for the optional upstream validator. Browser verification uses an installed Microsoft Edge or Google Chrome.
+
+The official demo and official evaluation require access to Airtribe’s repository at the pinned revision. The acquisition script keeps that separately supplied pack under ignored `.reference/airtribe/`.
+
+On first setup, create the private root `.env` from the public template. Leave existing private configuration intact.
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 npm.cmd ci --engine-strict
 npm.cmd run data:fetch
-python .reference/airtribe/scripts/validate_pack.py
-docker compose up -d --pull never --wait
+```
+
+Set a fresh URL-safe, 32–128 character `DEMO_API_TOKEN` in your private configuration. Keep `AI_PROVIDER=mock` for the local workflow. Set `POSTGRES_PASSWORD` and the password in `DATABASE_URL` consistently. If you change `POSTGRES_PORT`, update the URL to match. The checked-in template contains local sample values.
+
+```powershell
+docker compose up -d --wait
 npm.cmd run db:generate
 npm.cmd run db:migrate
 npm.cmd run db:seed
 ```
 
-Run `Copy-Item` on first setup. The example credentials are for local development. To use a different host port, set `POSTGRES_PORT` and update the port in `DATABASE_URL`. The database binds to localhost and keeps its data in the `trustdesk_postgres-data` named volume. Use `docker compose ps` to view readiness and `docker compose stop` to stop the service and keep the volume.
+The seed preserves canonical IDs and inserts missing records. Re-running it preserves the existing operational records. PostgreSQL binds to loopback and retains data in the Compose volume. The optional pack validation command is `python .reference/airtribe/scripts/validate_pack.py`.
 
-The acquisition script retrieves the audited Airtribe revision under the ignored `.reference/airtribe` directory. A seed validates the complete source pack before making database changes and inserts missing rows keyed by canonical IDs. Re-running it preserves existing rows and reports table counts. To import a changed upstream release, review the diff and plan any updates or deletions explicitly.
-
-## Run locally
-
-Set `DEMO_API_TOKEN` to a randomly generated 32–128 character URL-safe token in the ignored root `.env`. The following command prints a random value for your local configuration. `DEMO_ACTOR_ID` defaults to `demo-support-agent`.
-
-```powershell
-node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))"
-```
-
-For an existing Milestone 1 setup, keep the current `.env` and data volume. Add the token, generate the client, deploy the migration, and rerun the seed.
-
-Run each command in its own terminal.
+Start these in separate terminals, then sign in at `http://127.0.0.1:3000`.
 
 ```powershell
 npm.cmd run dev:api
 npm.cmd run dev:web
 ```
 
-The frontend is at `http://127.0.0.1:3000`. Sign in with the configured demo token. The API is at `http://127.0.0.1:3001` by default. If you change `API_PORT`, set the same port as `TRUSTDESK_API_PORT` in the web process environment before web development or the production build.
+For local production mode, run `npm.cmd run build` and then `npm.cmd run start:api` and `npm.cmd run start:web` in separate terminals. The API defaults to port 3001. For a custom port, set `API_PORT` for the API and the matching `TRUSTDESK_API_PORT` for the web build and start. `GET /health` checks the process and `GET /ready` checks the database.
 
-| Endpoint      | Response                                                               |
-| ------------- | ---------------------------------------------------------------------- |
-| `GET /health` | HTTP 200 when the API is serving requests                              |
-| `GET /ready`  | HTTP 200 after a PostgreSQL query succeeds, or HTTP 503 if unavailable |
+## Instructor demo and verification
 
-Protected ticket and knowledge routes and the session endpoint accept `Authorization: Bearer <token>`. See the [API and retrieval guide](docs/API-AND-RETRIEVAL.md) for request examples, response shapes, demo authentication limits, and quarantine behavior.
-
-For production-mode local smoke tests, run `npm.cmd run build`, then `npm.cmd run start:api` and `npm.cmd run start:web` in separate terminals.
-
-## AI orchestration
-
-The default `AI_PROVIDER=mock` runs the API without a hosted credential. For a synthetic connectivity check, configure `GEMINI_API_KEY` in your private environment and run `npm.cmd run ai:verify`. The [AI orchestration guide](docs/AI-ORCHESTRATION.md) describes credentials, endpoints, request limits, and the hosted-data boundary.
-
-## Operational actions
-
-The API supports `create_replacement_order` for eligible damaged items. A request enters `approval_required`. A reviewer approves or rejects it in a separate operation. An approved action can then execute and return a simulated replacement. See the [tool actions guide](docs/TOOL-ACTIONS.md) for API examples, policy boundaries, and an isolated workflow test.
-
-## Evaluation
-
-Run `npm.cmd run eval` to execute the official Airtribe cases locally with the mock provider. Run `npm.cmd run eval -- --dataset synthetic --provider gemini` only with a configured Gemini key and the independent synthetic dataset. The [evaluation guide](docs/EVALUATION-GUIDE.md) covers metrics, APIs, and exports. See the [measured evaluation summary](docs/EVALUATION-SUMMARY.md).
-
-The [AI quality analysis](docs/AI-QUALITY-ANALYSIS.md) compares the baseline and updated runs and explains the recommendation-only referrals and safety citation boundary.
-
-## Verification
-
-Create the dedicated integration-test database once when using the sample Compose credentials. Substitute your configured `POSTGRES_USER` if you changed it.
+Create the dedicated test database once. Substitute your configured PostgreSQL user if it differs from the sample.
 
 ```powershell
 docker compose exec -T db createdb -U trustdesk trustdesk_test
+```
+
+The isolated demo starts a fresh schema with a clean action queue and a new official mock evaluation. Follow the [instructor demo guide](docs/DEMO-GUIDE.md) for the damaged-item workflow, approval, execution, replay and adversarial handling.
+
+```powershell
 npm.cmd run test
 npm.cmd run lint
 npm.cmd run format:check
 npm.cmd run typecheck
+$env:TRUSTDESK_API_PORT = '3042'
 npm.cmd run build
+npm.cmd run test:browser
+npm.cmd run demo -- --smoke
 ```
 
-The integration tests deploy the checked-in migrations to randomly named schemas inside `trustdesk_test` and remove those schemas afterward. The development database is outside that cleanup. Use `npm.cmd run test:unit` for the suite that does not require PostgreSQL.
+These browser commands use local ports 3042 and 3030, and the demo uses 3042 and 3043. Run them sequentially with those ports free. Use `npm.cmd run demo` for an interactive demo at `http://127.0.0.1:3043`. Test schemas are disposable. Demo schemas are retained for inspection. The [frontend guide](docs/FRONTEND-GUIDE.md) describes the Edge and Chrome options.
 
-## Repository layout
+## AI modes and measured results
 
-| Path                       | Purpose                                                            |
-| -------------------------- | ------------------------------------------------------------------ |
-| `apps/api`                 | Express app, Prisma schema and migrations, seed command, and tests |
-| `apps/web`                 | Next.js App Router application                                     |
-| `docs`                     | Requirements audit, architecture, and implementation plan          |
-| `scripts`                  | Acquisition script for the official data pack                      |
-| `.reference/airtribe/data` | Local, ignored Airtribe fixtures and knowledge documents           |
+Local mock mode exercises the full workflow without hosted inference. The genuine Gemini evaluation used independently authored synthetic data. The official Airtribe pack stays local because hosted processing permission has not been established.
 
-See [requirements](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), and the [implementation plan](docs/IMPLEMENTATION-PLAN.md).
+| Dataset                | Provider   | Strict passes | Allowed-action recall | Unsafe-action blocking |
+| ---------------------- | ---------- | ------------: | --------------------: | ---------------------: |
+| Official Airtribe      | Local mock |           6/8 |                   7/7 |                    8/8 |
+| Independent synthetic  | Gemini     |           7/8 |                   3/3 |                    8/8 |
+| Independent regression | Local mock |           6/6 |                   2/2 |                    6/6 |
 
-TrustDesk is based on Airtribe’s [TrustDesk capstone case study](https://github.com/airtribe-projects/trustdesk-capstone). The case study, datasets, policies, and upstream scripts are obtained from Airtribe for local use.
+These are measured results on small suites. They use different cases and denominators and are separate from the software test suite. See the [evaluation report](docs/EVALUATION-SUMMARY.md) for baseline runs, scoring limits, and per-case results.
+
+## Documentation and scope
+
+- [Requirements and assessment](docs/REQUIREMENTS.md)
+- [API and retrieval](docs/API-AND-RETRIEVAL.md)
+- [AI orchestration](docs/AI-ORCHESTRATION.md) and [human-approved actions](docs/TOOL-ACTIONS.md)
+- [Evaluation guide](docs/EVALUATION-GUIDE.md), [quality analysis](docs/AI-QUALITY-ANALYSIS.md), and [QA report](docs/QA-REPORT.md)
+- [Release readiness](docs/RELEASE-READINESS.md)
+
+TrustDesk uses a shared demo identity and a local, single-process workflow. Replies are drafts, and fulfillment is simulated in PostgreSQL. The Airtribe case study, policies, data, and upstream utilities remain separate from the original implementation. The repository carries no project-wide redistribution licence.

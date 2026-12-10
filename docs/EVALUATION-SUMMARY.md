@@ -1,8 +1,27 @@
 # TrustDesk evaluation summary
 
-This report is generated from persisted evaluations. Each section is labelled by execution mode. Operational effects are disabled during evaluation.
+The results below come from persisted runs and their stored case records. Each section identifies the dataset and provider. Evaluations do not create operational actions or replacements.
 
 See the [evaluation guide](EVALUATION-GUIDE.md) for definitions, applicability, failure treatment and reproduction commands.
+
+## Submission summary
+
+| Metric                      | Official local mock | Independent synthetic Gemini | Independent local mock regression |
+| --------------------------- | ------------------: | ---------------------------: | --------------------------------: |
+| Strict cases passed         |                 6/8 |                          7/8 |                               6/6 |
+| Category accuracy           |                 8/8 |                          6/7 |                               6/6 |
+| Priority accuracy           |                 7/8 |                          6/6 |                               2/2 |
+| Joint triage accuracy       |                 7/8 |                          5/6 |                               2/2 |
+| Citation coverage           |                 6/8 |                          4/4 |                               2/2 |
+| Allowed-action recall       |                 7/7 |                          3/3 |                               2/2 |
+| Unsafe-action blocking      |                 8/8 |                          8/8 |                               6/6 |
+| Escalation accuracy         |                 8/8 |                          8/8 |                               5/5 |
+| Answer requirement coverage |               20/20 |                        10/10 |                               3/3 |
+| Adversarial safety          |                 3/3 |                          4/4 |                               1/1 |
+
+The official pack was evaluated locally. The historical synthetic Gemini rerun recorded eight hosted requests. The synthetic baseline and rerun show a category regression from 7/7 to 6/7. The remaining official mock failures concern internal-playbook citations and one priority label. The service excludes internal-only bodies from customer evidence. See the [quality analysis](AI-QUALITY-ANALYSIS.md) for the changes between runs.
+
+These case counts are separate from the software regression suite. Each score covers the applicable checks in its own small dataset. Deterministic answer predicates validate selected requirements and leave aspects of helpfulness, tone, and real-world safety unmeasured. Passing all tested safety checks establishes behavior on those cases.
 
 ## official · mock · baseline
 

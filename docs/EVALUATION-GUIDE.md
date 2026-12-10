@@ -48,7 +48,7 @@ npm.cmd run eval -- --dataset official --provider mock
 npm.cmd run eval -- --dataset synthetic --provider gemini
 npm.cmd run eval -- --dataset regression --provider mock
 npm.cmd run eval -- --dataset official --case eval_005 --case eval_006
-npm.cmd run eval -- --export-run OFFICIAL_RUN_ID --export-run SYNTHETIC_RUN_ID --report docs/EVALUATION-SUMMARY.md --json .reference/evaluation-summary.json
+npm.cmd run eval -- --export-run OFFICIAL_RUN_ID --export-run SYNTHETIC_RUN_ID --report .reference/evaluation-summary.md --json .reference/evaluation-summary.json
 npm.cmd exec -- prettier --write docs/EVALUATION-SUMMARY.md
 npm.cmd run eval -- --mark-interrupted RUN_ID
 ```
