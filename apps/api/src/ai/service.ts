@@ -9,15 +9,23 @@ export function createAiService(
   provider: Provider,
   allowHostedContext = false,
 ) {
+  const configuration = { provider: provider.name, model: provider.model };
+
   async function contextAllowed(ticketId: string) {
     if (provider.name !== 'gemini') return true;
     if (!allowHostedContext) return false;
     // The official seed records source timestamp text. Imported tickets stay local.
     const provenance = await database.ticket.findUnique({
       where: { id: ticketId },
-      select: { sourceCreatedAt: true },
+      select: {
+        sourceCreatedAt: true,
+        seedExpectation: { select: { ticketId: true } },
+      },
     });
-    return provenance?.sourceCreatedAt === null;
+    return (
+      provenance?.sourceCreatedAt === null &&
+      provenance.seedExpectation === null
+    );
   }
 
   async function start(
@@ -46,6 +54,8 @@ export function createAiService(
   }
 
   return {
+    configuration,
+    contextAllowed,
     async triage(ticketId: string, actorId: string, signal?: AbortSignal) {
       const ticket = await getBusinessContext(database, ticketId);
       if (!ticket) return null;

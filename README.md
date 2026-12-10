@@ -5,6 +5,8 @@ TrustDesk is an AI support operations workspace for triaging tickets, drafting p
 
 The Next.js dashboard connects to the Express API for the complete demo workflow, including policy search, AI triage and grounded drafts, persistent approval and replay, and evaluation and trace inspection. Follow the [frontend guide](docs/FRONTEND-GUIDE.md) for an instructor walkthrough and browser verification.
 
+Use the [isolated demonstration guide](docs/DEMO-GUIDE.md) for a clean local rehearsal and the [QA report](docs/QA-REPORT.md) for the release verification.
+
 ## Prerequisites
 
 - Node.js 24 or 26, npm 11 or newer, and Git. The local foundation was checked on Node.js 26.15.0 and npm 11.21.3.

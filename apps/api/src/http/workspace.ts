@@ -1,7 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
-import { Category, Priority } from '../generated/prisma/enums.js';
+import {
+  Category,
+  Priority,
+  RunStatus,
+  RunType,
+} from '../generated/prisma/enums.js';
+import type { createAiService } from '../ai/service.js';
 import { policyFacts } from '../ai/eligibility.js';
 import { getBusinessContext } from '../tickets/service.js';
 import { HttpError, validate } from './errors.js';
@@ -105,6 +111,32 @@ const runSummary = {
   errorCode: true,
   guardrailResults: true,
 } satisfies Prisma.AgentRunSelect;
+function policyCitations(
+  body: string | null,
+  citations: {
+    document: {
+      id: string;
+      title: string;
+      trustStatus: string;
+      content: string;
+    };
+  }[],
+) {
+  const quotes = [...(body ?? '').matchAll(/“([^”]{1,1000})”/gu)].map(
+    (match) => match[1],
+  );
+  const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+  return citations
+    .filter(({ document }) => document.trustStatus === 'policy')
+    .map(({ document }) => ({
+      id: document.id,
+      title: document.title,
+      passages: quotes.filter((quote) =>
+        normalize(document.content).includes(normalize(quote)),
+      ),
+    }));
+}
+
 const recentOrder = [{ createdAt: 'desc' }, { id: 'desc' }] as const;
 const storedRecommendation = z.object({
   tool_name: idSchema,
@@ -135,7 +167,10 @@ function recommendations(calls: Prisma.JsonValue) {
   });
 }
 
-export function createWorkspaceRouter(database: PrismaClient) {
+export function createWorkspaceRouter(
+  database: PrismaClient,
+  ai?: ReturnType<typeof createAiService>,
+) {
   const router = Router();
   router.get('/workspace/inbox', async (req, res) => {
     res.json(
@@ -147,7 +182,7 @@ export function createWorkspaceRouter(database: PrismaClient) {
     const ticketId = validate(idSchema, req.params.id, 'ticket ID');
     const ticket = await getBusinessContext(database, ticketId);
     if (!ticket) throw new HttpError(404, 'NOT_FOUND', 'Ticket not found.');
-    const [triage, draft, runs] = await Promise.all([
+    const [triage, draft, runs, inferenceAllowed] = await Promise.all([
       database.triageResult.findFirst({
         where: { ticketId, run: { status: 'succeeded' } },
         orderBy: [...recentOrder],
@@ -171,7 +206,12 @@ export function createWorkspaceRouter(database: PrismaClient) {
           citations: {
             select: {
               document: {
-                select: { id: true, title: true, trustStatus: true },
+                select: {
+                  id: true,
+                  title: true,
+                  trustStatus: true,
+                  content: true,
+                },
               },
             },
           },
@@ -183,6 +223,7 @@ export function createWorkspaceRouter(database: PrismaClient) {
         take: 20,
         select: runSummary,
       }),
+      ai?.contextAllowed(ticketId),
     ]);
     const safeDraft =
       draft &&
@@ -193,17 +234,15 @@ export function createWorkspaceRouter(database: PrismaClient) {
           status: draft.status,
           body: draft.body,
           run,
-          citations: draft.citations
-            .filter(({ document }) => document.trustStatus === 'policy')
-            .map(({ document }) => ({
-              id: document.id,
-              title: document.title,
-            })),
+          citations: policyCitations(draft.body, draft.citations),
           recommendations: recommendations(toolCalls),
         };
       })();
     res.json({
       ticket,
+      inference: ai
+        ? { ...ai.configuration, allowed: inferenceAllowed === true }
+        : null,
       triage,
       draft: safeDraft,
       runs,
@@ -212,6 +251,60 @@ export function createWorkspaceRouter(database: PrismaClient) {
         ticket.customer.tier,
         ticket.order,
       ),
+    });
+  });
+  router.get('/workspace/actions/:id/evidence', async (req, res) => {
+    validate(noQuery, req.query, 'query');
+    const id = validate(idSchema, req.params.id, 'action ID');
+    const action = await database.toolAction.findUnique({
+      where: { id },
+      select: {
+        ticketId: true,
+        sourceDraft: {
+          select: {
+            id: true,
+            ticketId: true,
+            body: true,
+            status: true,
+            createdAt: true,
+            run: { select: { id: true, status: true } },
+            citations: {
+              select: {
+                document: {
+                  select: {
+                    id: true,
+                    title: true,
+                    trustStatus: true,
+                    content: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!action) throw new HttpError(404, 'NOT_FOUND', 'Action not found.');
+    const ticket = await getBusinessContext(database, action.ticketId);
+    if (!ticket) throw new HttpError(404, 'NOT_FOUND', 'Ticket not found.');
+    const draft = action.sourceDraft;
+    res.json({
+      eligibility: policyFacts(
+        ticket.createdAt,
+        ticket.customer.tier,
+        ticket.order,
+      ),
+      verified: ticket.customer.verified,
+      draft:
+        draft?.ticketId === ticket.id && draft.run.status === 'succeeded'
+          ? {
+              id: draft.id,
+              runId: draft.run.id,
+              status: draft.status,
+              createdAt: draft.createdAt,
+              citations: policyCitations(draft.body, draft.citations),
+            }
+          : null,
     });
   });
   router.get('/workspace/overview', async (req, res) => {
@@ -246,13 +339,46 @@ export function createWorkspaceRouter(database: PrismaClient) {
     });
   });
   router.get('/workspace/traces', async (req, res) => {
-    validate(noQuery, req.query, 'query');
-    res.json({
-      runs: await database.agentRun.findMany({
-        orderBy: [...recentOrder],
-        take: 50,
-        select: runSummary,
+    const filters = validate(
+      z.strictObject({
+        q: z
+          .string()
+          .trim()
+          .max(80)
+          .regex(/^[A-Za-z0-9_-]*$/)
+          .optional(),
+        provider: z.enum(['mock', 'gemini']).optional(),
+        stage: z.enum(RunType).optional(),
+        status: z.enum(RunStatus).optional(),
+        limit: pageNumber(1, 50).default(20),
+        offset: pageNumber(0, 10000).default(0),
       }),
+      req.query,
+      'trace query',
+    );
+    const contains = filters.q && {
+      contains: filters.q,
+      mode: 'insensitive' as const,
+    };
+    const runs = await database.agentRun.findMany({
+      where: {
+        provider: filters.provider,
+        runType: filters.stage,
+        status: filters.status,
+        ...(contains ? { OR: [{ id: contains }, { ticketId: contains }] } : {}),
+      },
+      orderBy: [...recentOrder],
+      skip: filters.offset,
+      take: filters.limit + 1,
+      select: runSummary,
+    });
+    res.json({
+      runs: runs.slice(0, filters.limit),
+      pagination: { hasMore: runs.length > filters.limit },
+      filters: {
+        stages: Object.values(RunType),
+        statuses: Object.values(RunStatus),
+      },
     });
   });
   return router;

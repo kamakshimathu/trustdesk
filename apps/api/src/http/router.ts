@@ -91,7 +91,7 @@ export function createApiRouter({
 }: ApiDependencies) {
   const api = Router();
   api.use(requireDemoActor(auth));
-  api.use(createWorkspaceRouter(database));
+  api.use(createWorkspaceRouter(database, ai));
   api.use(createActionRouter(database));
   api.use(
     createEvaluationRouter(
@@ -122,6 +122,8 @@ export function createApiRouter({
   });
 
   if (ai) {
+    // Reject overlapping requests for the same ticket and stage before creating a run.
+    const running = new Set<string>();
     for (const [path, run] of [
       ['triage', ai.triage],
       ['draft-reply', ai.draft],
@@ -129,13 +131,26 @@ export function createApiRouter({
       api.post('/tickets/:id/' + path, async (req, res) => {
         validate(noQuery, req.query, 'query');
         const id = validate(canonicalId, req.params.id, 'ticket ID');
+        const key = path + '/' + id;
+        if (running.has(key))
+          throw new HttpError(
+            409,
+            'AI_IN_PROGRESS',
+            'This AI operation is already running for the ticket.',
+          );
+        running.add(key);
         const controller = new AbortController();
         res.once('close', () => {
           if (!res.writableEnded) controller.abort();
         });
-        const result = await run(id, res.locals.actorId, controller.signal);
-        if (!result) throw new HttpError(404, 'NOT_FOUND', 'Ticket not found.');
-        if (!res.destroyed) res.status(result.status).json(result.payload);
+        try {
+          const result = await run(id, res.locals.actorId, controller.signal);
+          if (!result)
+            throw new HttpError(404, 'NOT_FOUND', 'Ticket not found.');
+          if (!res.destroyed) res.status(result.status).json(result.payload);
+        } finally {
+          running.delete(key);
+        }
       });
     }
   }
@@ -226,8 +241,7 @@ export function createApiRouter({
         trust_reason: document.trustReason,
         ingested_by: document.ingestedBy,
         updated_at: document.updatedAt,
-        content:
-          document.trustStatus === 'quarantined' ? null : document.content,
+        content: document.trustStatus === 'policy' ? document.content : null,
       },
     });
   });

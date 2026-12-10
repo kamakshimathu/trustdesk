@@ -79,8 +79,25 @@ export interface Recommendation {
   reason: string;
   execution_mode: string;
 }
+export interface PolicyCitation {
+  id: string;
+  title: string;
+  passages: string[];
+}
+export interface ReviewEvidence {
+  eligibility: WorkspaceTicket['eligibility'];
+  verified: boolean;
+  draft: {
+    id: string;
+    runId: string;
+    status: string;
+    createdAt: string;
+    citations: PolicyCitation[];
+  } | null;
+}
 export interface WorkspaceTicket {
   ticket: Ticket;
+  inference: { provider: string; model: string; allowed: boolean } | null;
   eligibility: {
     ticketDate: string;
     returns: Eligibility;
@@ -99,7 +116,7 @@ export interface WorkspaceTicket {
     status: string;
     body: string | null;
     run: RunSummary;
-    citations: { id: string; title: string }[];
+    citations: PolicyCitation[];
     recommendations: Recommendation[];
   };
   runs: RunSummary[];
@@ -189,6 +206,7 @@ export interface EvaluationRun {
   metrics: Record<string, Metric | number | undefined>;
 }
 export interface EvalCase {
+  scenarioName?: string | null;
   caseId: string;
   passed: boolean;
   details: {

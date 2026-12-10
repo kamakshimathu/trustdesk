@@ -10,4 +10,6 @@
 
 Milestone 6 adds the authenticated support workspace, the staff views of persisted evaluation and trace records, and an isolated production-build browser test. See the [frontend guide](FRONTEND-GUIDE.md) for the route inventory and walkthrough.
 
+Milestone 7 covers interaction reliability, hosted data boundaries, accessible evidence inspection, evaluation deltas, trace filtering and repeatable local demonstration. The [QA report](QA-REPORT.md) records change rationale and verification.
+
 The evaluation runner compares results after production workflows return. Keep the official expected labels and per-case answers outside runtime model inputs. Prioritize the acceptance criteria in the requirements matrix before pursuing optional features.

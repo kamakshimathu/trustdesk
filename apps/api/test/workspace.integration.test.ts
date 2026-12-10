@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { mockTransport } from '../src/ai/mock.js';
 import { createAiService } from '../src/ai/service.js';
 import { createApp } from '../src/app.js';
@@ -12,7 +12,7 @@ const token = 'fixture-'.repeat(5);
 const actorId = 'workspace-test';
 const options = { type: 'bearer' } as const;
 const url = '/api/v1/workspace';
-const app = () =>
+const app = (ai = createAiService(database(), mockTransport())) =>
   request(
     createApp({
       checkDatabase: () => database().$queryRaw`SELECT 1`,
@@ -20,7 +20,7 @@ const app = () =>
       api: {
         database: database(),
         auth: { token, actorId },
-        ai: createAiService(database(), mockTransport()),
+        ai,
       },
     }),
   );
@@ -118,6 +118,9 @@ describe('authenticated workspace read models', () => {
     expect(initial.body.draft.citations).toContainEqual({
       id: 'KB-WORKSPACE-RETURN',
       title: 'Damaged item replacement policy',
+      passages: [
+        'Within the return window, a reviewer may consider replacement for a damaged item.',
+      ],
     });
     await database().agentRun.create({
       data: {
@@ -168,5 +171,108 @@ describe('authenticated workspace read models', () => {
       .expect(200);
     expect(traces.body.runs.length).toBe(3);
     expect(traces.body.runs[0]).not.toHaveProperty('toolCalls');
+  });
+
+  it('filters and pages operational traces deterministically', async () => {
+    const first = await app()
+      .get(url + '/traces?limit=1&q=TICKET_TEST')
+      .auth(token, options)
+      .expect(200);
+    const second = await app()
+      .get(url + '/traces?limit=1&offset=1&q=TICKET_TEST')
+      .auth(token, options)
+      .expect(200);
+    expect(first.body.pagination.hasMore).toBe(true);
+    expect(first.body.runs[0].id).not.toBe(second.body.runs[0].id);
+    const selected = await app()
+      .get(
+        url +
+          '/traces?q=ticket_test&stage=draft_reply&provider=mock&status=succeeded',
+      )
+      .auth(token, options)
+      .expect(200);
+    expect(selected.body.runs).toEqual([
+      expect.objectContaining({
+        ticketId: 'ticket_test',
+        runType: 'draft_reply',
+        status: 'succeeded',
+      }),
+    ]);
+    await app()
+      .get(url + '/traces?limit=51')
+      .auth(token, options)
+      .expect(400);
+  });
+
+  it('reports the real provider and blocks imported data before a hosted request even when the local permission flag is on', async () => {
+    const generate = vi.fn(mockTransport().generate);
+    const ai = createAiService(
+      database(),
+      { name: 'gemini', model: 'gemini-fixture', generate },
+      true,
+    );
+    const client = app(ai);
+    const meta = await client
+      .get(url + '/tickets/ticket_test')
+      .auth(token, options)
+      .expect(200);
+    expect(meta.body.inference).toEqual({
+      provider: 'gemini',
+      model: 'gemini-fixture',
+      allowed: false,
+    });
+    // A seed record is an additional provenance check if the timestamp is unavailable.
+    await database().ticket.update({
+      where: { id: 'ticket_new_0' },
+      data: { sourceCreatedAt: null },
+    });
+    await client
+      .post('/api/v1/tickets/ticket_new_0/triage')
+      .auth(token, options)
+      .expect(503);
+    await client
+      .post('/api/v1/tickets/ticket_test/draft-reply')
+      .auth(token, options)
+      .expect(503);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('rejects an overlapping API submission before opening a second AI run', async () => {
+    const mock = mockTransport();
+    let announceEntry!: () => void;
+    let releaseProvider!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      announceEntry = resolve;
+    });
+    const release = new Promise<void>((resolve) => {
+      releaseProvider = resolve;
+    });
+    const generate = vi.fn(
+      async (...args: Parameters<typeof mock.generate>) => {
+        announceEntry();
+        await release;
+        return mock.generate(...args);
+      },
+    );
+    const client = app(createAiService(database(), { ...mock, generate }));
+    const post = () =>
+      client.post('/api/v1/tickets/ticket_new_1/triage').auth(token, options);
+    const first = post().then((response) => response);
+    try {
+      await entered;
+      const duplicate = await post().expect(409);
+      expect(duplicate.body.error.code).toBe('AI_IN_PROGRESS');
+    } finally {
+      releaseProvider();
+    }
+    expect((await first).status).toBe(200);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(
+      await database().agentRun.count({
+        where: { ticketId: 'ticket_new_1', runType: 'triage' },
+      }),
+    ).toBe(1);
+    await post().expect(200);
+    expect(generate).toHaveBeenCalledTimes(2);
   });
 });

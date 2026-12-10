@@ -36,6 +36,8 @@ Ticket creation, role-aware authorization, more tools, draft edit/review/send, q
 
 ## Submission deliverables
 
+The [final QA report](QA-REPORT.md) records the evidence for duplicate submission protection, review auditability, provider disclosure, safe citation formatting, responsive operation and isolated demo startup.
+
 - Working API and lightweight frontend.
 - Public GitHub repository link and implementation PR link for the submission portal.
 - README with reproducible setup, API behavior, architecture and decisions.

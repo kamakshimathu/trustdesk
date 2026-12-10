@@ -1101,3 +1101,140 @@ progress::-moz-progress-bar {
     animation: none;
   }
 }
+
+.provider-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 9px;
+  padding: 9px 11px;
+  color: var(--muted);
+  background: var(--subtle);
+  border-radius: 8px;
+}
+.provider-strip strong {
+  color: var(--ink);
+}
+.operation-feedback {
+  min-height: 40px;
+}
+.operation-feedback .loading {
+  justify-content: flex-start;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+.ai-section[data-updated='true'] > h3,
+.ai-section[data-updated='true'] .inline-heading > h3 {
+  color: var(--accent);
+}
+.policy-metadata {
+  margin-top: 10px;
+}
+.policy-text {
+  display: grid;
+  gap: 10px;
+  line-height: 1.65;
+}
+.policy-text ul,
+.policy-text ol {
+  margin: 0;
+  padding-inline-start: 1.4rem;
+}
+.policy-text mark {
+  background: #eee8ff;
+  color: var(--ink);
+  padding-inline: 2px;
+}
+.dialog-heading {
+  position: sticky;
+  background: white;
+  top: -17px;
+  padding-block: 5px;
+  z-index: 1;
+}
+.copy-id {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 5px 9px;
+}
+.copy-id code {
+  display: inline-block;
+  max-width: min(100%, 22ch);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.recorded-reason p {
+  white-space: pre-wrap;
+}
+textarea {
+  width: 100%;
+  min-height: 78px;
+  resize: vertical;
+  padding: 8px 10px;
+  color: var(--ink);
+  border: 1px solid #cfd7e4;
+  border-radius: 8px;
+}
+.metric-delta {
+  display: inline-block;
+  font-size: 0.75rem;
+  margin-top: 5px;
+  font-weight: 650;
+}
+.metric-delta.improvement {
+  color: #116047;
+}
+.metric-delta.regression {
+  color: #942638;
+}
+.case-mismatch {
+  background: #fff0f2;
+  color: #852337;
+}
+.case-mismatch .row-note {
+  color: inherit;
+}
+.scenario-name {
+  margin-inline-end: 5px;
+}
+.mobile-ticket-list {
+  display: none;
+}
+@media (max-width: 640px) {
+  .ticket-table {
+    display: none;
+  }
+  .mobile-ticket-list {
+    display: grid;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .mobile-ticket {
+    display: grid;
+    gap: 4px;
+    min-height: 65px;
+    padding: 11px 12px;
+    color: var(--ink);
+    border-bottom: 1px solid var(--line);
+  }
+  .mobile-ticket-list li:last-child .mobile-ticket {
+    border-bottom: none;
+  }
+  .mobile-ticket:hover {
+    background: var(--subtle);
+    text-decoration: none;
+  }
+  .ticket-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  .metrics:has(.metric-peer) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

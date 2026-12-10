@@ -21,6 +21,7 @@ import {
   PageHead,
   calendar,
   dateTime,
+  preciseTime,
   human,
   segment,
 } from './core';
@@ -33,7 +34,7 @@ function Provenance({ run }: { run: RunSummary }) {
       <Link href={'/traces/' + segment(run.id)}>
         {human(run.provider)} · {run.model ?? 'Model unavailable'}
       </Link>
-      <span>{dateTime(run.completedAt ?? run.createdAt)}</span>
+      <span>Saved {preciseTime(run.completedAt ?? run.createdAt)}</span>
     </div>
   );
 }
@@ -168,17 +169,23 @@ export function TicketDetail({ id }: { id: string }) {
   const task = useOperation();
   const copy = useOperation();
   const data = detail.data;
-  async function request(path: string, label: string, success: string) {
+  const [updated, setUpdated] = useState<string>();
+  async function request(stage: 'triage' | 'draft-reply') {
     await task.run(
-      label,
+      stage === 'triage' ? 'Running AI triage…' : 'Generating cited draft…',
       async () => {
+        let result: { run_id: string; status?: string };
         try {
-          await api(route + '/' + path, { method: 'POST' });
+          result = await api(route + '/' + stage, { method: 'POST' });
         } finally {
-          detail.reload();
+          await detail.reload();
         }
+        setUpdated(result.run_id);
+        if (stage === 'triage') return 'AI triage completed.';
+        if (result.status === 'escalated') return 'Draft requires escalation.';
+        if (result.status === 'refused') return 'Draft request refused.';
+        return 'Policy-grounded draft generated.';
       },
-      success,
     );
   }
   if (!data)
@@ -192,10 +199,12 @@ export function TicketDetail({ id }: { id: string }) {
         {detail.pending && <Loading label="Loading ticket…" />}
       </>
     );
-  const { ticket, triage, draft, eligibility, runs } = data;
+  const { ticket, triage, draft, eligibility, runs, inference } = data;
   const latestTriage = runs.find((run) => run.runType === 'triage');
   const latestDraft = runs.find((run) => run.runType === 'draft_reply');
-  const pending = Boolean(task.pending || detail.pending);
+  const pending = Boolean(
+    task.pending || detail.pending || !inference?.allowed,
+  );
   return (
     <>
       <PageHead
@@ -267,7 +276,10 @@ export function TicketDetail({ id }: { id: string }) {
                       },
                       {
                         label: 'Order total',
-                        value: ticket.order.currency + ' ' + ticket.order.total,
+                        value: new Intl.NumberFormat('en-IN', {
+                          style: 'currency',
+                          currency: ticket.order.currency,
+                        }).format(Number(ticket.order.total)),
                       },
                       {
                         label: 'Payment',
@@ -309,7 +321,10 @@ export function TicketDetail({ id }: { id: string }) {
                       <>
                         <Badge value={eligibility.returns.status} />{' '}
                         <span className="muted">
-                          {calendar(eligibility.returns.expiresOn)}
+                          {eligibility.returns.expiresOn
+                            ? 'Expires ' +
+                              calendar(eligibility.returns.expiresOn)
+                            : 'Expiry unavailable'}
                         </span>
                       </>
                     ),
@@ -320,7 +335,10 @@ export function TicketDetail({ id }: { id: string }) {
                       <>
                         <Badge value={eligibility.warranty.status} />{' '}
                         <span className="muted">
-                          {calendar(eligibility.warranty.expiresOn)}
+                          {eligibility.warranty.expiresOn
+                            ? 'Expires ' +
+                              calendar(eligibility.warranty.expiresOn)
+                            : 'Expiry unavailable'}
                         </span>
                       </>
                     ),
@@ -357,37 +375,53 @@ export function TicketDetail({ id }: { id: string }) {
         </div>
         <Card id="ai-assistance" title="AI assistance" icon="spark">
           <div className="card-body ai-stack">
+            <div className="provider-strip">
+              <span>Current inference</span>
+              <strong>
+                {inference
+                  ? inference.provider === 'gemini'
+                    ? 'Live Gemini'
+                    : 'Local mock'
+                  : 'Unavailable'}
+              </strong>
+              {inference && <code>{inference.model}</code>}
+            </div>
+            {inference && !inference.allowed && (
+              <p className="hint warning-text">
+                This ticket is restricted to local processing. Use local mock
+                inference to run it.
+              </p>
+            )}
             <div className="button-row">
               <button
+                type="button"
                 className="button primary"
                 disabled={pending}
-                onClick={() =>
-                  void request('triage', 'Running triage…', 'Triage saved.')
-                }
+                onClick={() => void request('triage')}
               >
                 <Icon name="spark" size={16} />
-                {task.pending === 'Running triage…'
-                  ? task.pending
-                  : 'Run AI triage'}
+                Run AI triage
               </button>
               <button
+                type="button"
                 className="button"
                 disabled={pending}
-                onClick={() =>
-                  void request(
-                    'draft-reply',
-                    'Generating draft…',
-                    'Draft review updated.',
-                  )
-                }
+                onClick={() => void request('draft-reply')}
               >
-                {task.pending === 'Generating draft…'
-                  ? task.pending
-                  : 'Generate cited draft'}
+                Generate cited draft
               </button>
             </div>
-            <Feedback error={task.error} notice={task.notice} />
-            <section className="ai-section">
+            <div className="operation-feedback">
+              {task.pending ? (
+                <Loading label={task.pending} />
+              ) : (
+                <Feedback error={task.error} notice={task.notice} />
+              )}
+            </div>
+            <section
+              className="ai-section"
+              data-updated={triage?.run.id === updated && Boolean(updated)}
+            >
               <h3>Triage result</h3>
               {latestTriage?.errorCode && (
                 <p className="hint warning-text">
@@ -424,7 +458,10 @@ export function TicketDetail({ id }: { id: string }) {
                 <p className="muted">Run triage to classify this ticket.</p>
               )}
             </section>
-            <section className="ai-section">
+            <section
+              className="ai-section"
+              data-updated={draft?.run.id === updated && Boolean(updated)}
+            >
               <div className="inline-heading">
                 <h3>Suggested reply</h3>
                 {draft && <Badge value={draft.status} />}
@@ -481,6 +518,7 @@ export function TicketDetail({ id }: { id: string }) {
                           key={citation.id}
                           id={citation.id}
                           title={citation.title}
+                          passages={citation.passages}
                         />
                       ))}
                     </div>

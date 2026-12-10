@@ -135,12 +135,34 @@ function searchExact(
       LIMIT ${limit}
     )
     SELECT "id" AS doc_id, "title",
-      left(ts_headline('english', "content", terms,
-        'MaxWords=32, MinWords=12, MaxFragments=1, StartSel=[[, StopSel=]]'), 360) AS snippet,
+      ts_headline('english', regexp_replace("content", '(^|[\r\n])[ \t]*(#+|[-*+])[ \t]+', ' ', 'g'), terms,
+        'MaxWords=46, MinWords=12, MaxFragments=1, StartSel=[[, StopSel=]]') AS snippet,
       score
     FROM ranked
     ORDER BY score DESC, "id" ASC
   `;
+}
+
+function readableExcerpt(snippet: string) {
+  const text = snippet.replace(/\s+/g, ' ').trim();
+  if (text.length <= 360 && /[.!?][”"']?$/.test(text)) return text;
+  // Prefer a complete sentence when that boundary retains the highlighted terms.
+  const sentences = [...text.slice(0, 360).matchAll(/[.!?](?=\s|$)/g)];
+  const lastMatch = text.lastIndexOf(']]');
+  const boundary = sentences.at(-1)?.index;
+  if (boundary !== undefined && boundary > lastMatch && boundary >= 50)
+    return (
+      text.slice(0, boundary + 1) + (boundary + 1 < text.length ? ' …' : '')
+    );
+  const shortened =
+    text.length > 360
+      ? text
+          .slice(0, 358)
+          .replace(/\s+\S*$/, '')
+          .replace(/\[\[(?!.*\]\]).*$/, '')
+          .trimEnd()
+      : text;
+  return shortened + ' …';
 }
 
 export async function searchPolicy(
@@ -165,5 +187,7 @@ export async function searchPolicy(
       ? primary
       : await searchExact(database, expanded, limit, corpus);
   const best = results[0]?.score ?? 0;
-  return results.filter(({ score }) => score >= Math.max(0.001, best * 0.01));
+  return results
+    .filter(({ score }) => score >= Math.max(0.001, best * 0.01))
+    .map((result) => ({ ...result, snippet: readableExcerpt(result.snippet) }));
 }

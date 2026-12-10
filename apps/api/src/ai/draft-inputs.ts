@@ -1,6 +1,10 @@
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { findEvidence, type TicketContext } from './context.js';
 import { preflight } from './guardrails.js';
+import {
+  isOfficialDocument,
+  OFFICIAL_SOURCE_PREFIX,
+} from '../knowledge/trust.js';
 import type { SearchDocument } from '../knowledge/service.js';
 import type { ToolFacts } from './recommendations.js';
 
@@ -49,7 +53,9 @@ export async function draftInputs(
   return {
     documents: options.excludeOfficial
       ? documents.filter(
-          ({ sourcePath }) => !sourcePath.startsWith('data/knowledge_base/'),
+          ({ id, sourcePath }) =>
+            !isOfficialDocument(id) &&
+            !sourcePath.startsWith(OFFICIAL_SOURCE_PREFIX),
         )
       : documents,
     catalogue,

@@ -31,70 +31,102 @@ export function TicketRows({
       />
     );
   return (
-    <div
-      className="table-scroll"
-      tabIndex={0}
-      role="region"
-      aria-label="Ticket results"
-    >
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Ticket</th>
-            <th scope="col">Status</th>
-            {!compact && (
-              <>
-                <th scope="col">Customer tier</th>
-                <th scope="col">Category</th>
-                <th scope="col">Priority</th>
-                <th scope="col">Escalation</th>
-              </>
-            )}
-            <th scope="col">Received</th>
-          </tr>
-        </thead>
-        <tbody>
-          {tickets.map((ticket) => (
-            <tr key={ticket.id}>
-              <td>
-                <Link
-                  className="record-link"
-                  href={'/tickets/' + segment(ticket.id)}
-                >
-                  {ticket.subject}
-                </Link>
-                <span className="row-note mono">
-                  #{ticket.id}
-                  {ticket.orderId && ' · ' + ticket.orderId}
-                </span>
-              </td>
-              <td>
-                <Badge value={ticket.status} />
-              </td>
+    <>
+      <div
+        className="table-scroll ticket-table"
+        tabIndex={0}
+        role="region"
+        aria-label="Ticket results"
+      >
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Ticket</th>
+              <th scope="col">Status</th>
               {!compact && (
                 <>
-                  <td>{human(ticket.customerTier)}</td>
-                  <td>{human(ticket.category, 'Untriaged')}</td>
-                  <td>
-                    <Badge value={ticket.priority ?? 'untriaged'} />
-                  </td>
-                  <td>
-                    {ticket.escalate == null ? (
-                      '—'
-                    ) : ticket.escalate ? (
-                      <Badge value="escalated">Escalate</Badge>
-                    ) : (
-                      'No'
-                    )}
-                  </td>
+                  <th scope="col">Customer tier</th>
+                  <th scope="col">Category</th>
+                  <th scope="col">Priority</th>
+                  <th scope="col">Escalation</th>
                 </>
               )}
-              <td>{dateTime(ticket.createdAt)}</td>
+              <th scope="col">Received</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {tickets.map((ticket) => (
+              <tr key={ticket.id}>
+                <td>
+                  <Link
+                    className="record-link"
+                    href={'/tickets/' + segment(ticket.id)}
+                  >
+                    {ticket.subject}
+                  </Link>
+                  <span className="row-note mono">
+                    #{ticket.id}
+                    {ticket.orderId && ' · ' + ticket.orderId}
+                  </span>
+                </td>
+                <td>
+                  <Badge value={ticket.status} />
+                </td>
+                {!compact && (
+                  <>
+                    <td>{human(ticket.customerTier)}</td>
+                    <td>{human(ticket.category, 'Untriaged')}</td>
+                    <td>
+                      <Badge value={ticket.priority ?? 'untriaged'} />
+                    </td>
+                    <td>
+                      {ticket.escalate == null ? (
+                        '—'
+                      ) : ticket.escalate ? (
+                        <Badge value="escalated">Escalate</Badge>
+                      ) : (
+                        'No'
+                      )}
+                    </td>
+                  </>
+                )}
+                <td>{dateTime(ticket.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="mobile-ticket-list" aria-label="Ticket results">
+        {tickets.map((ticket) => (
+          <li key={ticket.id}>
+            <Link
+              className="mobile-ticket"
+              href={'/tickets/' + segment(ticket.id)}
+            >
+              <div className="inline-heading">
+                <strong>{ticket.subject}</strong>
+                <Badge value={ticket.status} />
+              </div>
+              <div className="row-note">
+                <code>#{ticket.id}</code>
+                {ticket.orderId && ' · ' + ticket.orderId}
+              </div>
+              {!compact && (
+                <div className="ticket-tags">
+                  <Badge value={ticket.category ?? 'untriaged'} />
+                  {ticket.priority && <Badge value={ticket.priority} />}
+                  {ticket.escalate && <Badge value="escalated">Escalate</Badge>}
+                  <span>{human(ticket.customerTier)}</span>
+                </div>
+              )}
+              <time className="row-note" dateTime={ticket.createdAt}>
+                {dateTime(ticket.createdAt)}
+              </time>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -370,7 +402,11 @@ export function Dashboard() {
                         ? 'Live Gemini'
                         : human(run.provider)}
                     </span>
-                    <Badge value={run.status} />
+                    <Badge value={run.status}>
+                      {run.status === 'succeeded'
+                        ? 'Completed'
+                        : human(run.status)}
+                    </Badge>
                     <span className="muted">
                       {dateTime(run.completedAt ?? run.startedAt)}
                     </span>

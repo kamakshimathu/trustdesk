@@ -1,5 +1,7 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
+import { syntheticTickets } from './synthetic.js';
+import { regressionTickets } from './regression.js';
 import { HttpError, validate } from '../http/errors.js';
 import type { createEvaluationService } from './service.js';
 
@@ -45,8 +47,19 @@ export function createEvaluationRouter(
   });
   router.get('/eval-runs/:id/cases', async (req, res) => {
     validate(noQuery, req.query, 'query');
+    const id = validate(idSchema, req.params.id, 'run ID');
+    const run = await service.get(id);
+    const scenarios =
+      run.dataset === 'synthetic'
+        ? syntheticTickets
+        : run.dataset === 'regression'
+          ? regressionTickets
+          : undefined;
     res.json({
-      cases: await service.cases(validate(idSchema, req.params.id, 'run ID')),
+      cases: (await service.cases(id)).map((entry) => ({
+        ...entry,
+        scenarioName: scenarios?.get(entry.caseId)?.subject ?? null,
+      })),
     });
   });
   return router;

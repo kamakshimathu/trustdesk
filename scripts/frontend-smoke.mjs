@@ -20,7 +20,7 @@ const web = join(root, 'apps', 'web');
 const apiPort = Number(process.env.TRUSTDESK_API_PORT ?? 3001);
 const webPort = 3030;
 const origin = 'http://127.0.0.1:' + webPort;
-const screenshots = join(root, '.reference', 'frontend-verification');
+const screenshots = join(root, '.reference', 'frontend-qa');
 const require = createRequire(import.meta.url);
 const schema = 'test_' + randomUUID().replaceAll('-', '');
 const token = randomBytes(32).toString('base64url');
@@ -112,7 +112,7 @@ async function seed() {
         id: 'KB-BROWSER-REPLACE',
         title: 'Damaged item replacement policy',
         content:
-          'Within the return window, a reviewer may consider replacement for a damaged item.',
+          '# Damaged item replacement policy\n\n## Return window\n\nWithin the return window, a reviewer may consider replacement for a damaged item.\n\n- Check the delivery date.\n- Review the item details.',
         trustStatus: 'policy',
         sourcePath: 'fixtures/browser-replace.md',
         version: '1',
@@ -120,13 +120,32 @@ async function seed() {
       },
       {
         id: 'KB-BROWSER-SHIPPING',
-        title: 'Stalled tracking policy',
+        title: 'Stale tracking policy',
         content:
           'If tracking has not moved for at least five working days, support may request a courier investigation to find the parcel.',
         trustStatus: 'policy',
         sourcePath: 'fixtures/browser-shipping.md',
         version: '1',
         audience: 'support agents',
+      },
+      {
+        id: 'KB-BROWSER-MARKDOWN',
+        title: 'Markup verification policy',
+        content:
+          '## Markup checks\n\n- Check one\n- Check two\n\n<img src="broken" onerror="window.markupExecuted=true">\n\n[External link](javascript:window.markupExecuted=true)',
+        trustStatus: 'policy',
+        sourcePath: 'fixtures/browser-markup.md',
+        version: '1',
+        audience: 'test',
+      },
+      {
+        id: 'KB-BROWSER-INTERNAL',
+        title: 'Internal verification marker',
+        content: 'Private verification marker.',
+        trustStatus: 'internal_reference',
+        sourcePath: 'fixtures/browser-internal.md',
+        version: '1',
+        audience: 'test',
       },
     ],
   });
@@ -291,10 +310,47 @@ try {
         new URL(result.url()).pathname.endsWith(path) &&
         result.request().method() === method,
     );
-  async function inference(endpoint, label) {
+  const inferenceRequests = new Map();
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && /\/(triage|draft-reply)$/.test(path)) {
+      const stage = path.slice(path.lastIndexOf('/'));
+      inferenceRequests.set(stage, (inferenceRequests.get(stage) ?? 0) + 1);
+    }
+  });
+  async function inference(endpoint, label, delayedLabel) {
+    const previous = inferenceRequests.get(endpoint) ?? 0;
+    const gate = Promise.withResolvers();
+    if (delayedLabel)
+      await page.route(
+        '**/api/v1/tickets/*' + endpoint,
+        async (route) => {
+          await gate.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
     const response = waitResponse(endpoint);
-    await button(label).click();
+    const control = button(label);
+    const position = await control.boundingBox();
+    assert.ok(position);
+    await control.click();
+    if (delayedLabel) {
+      await page
+        .getByRole('status')
+        .filter({ hasText: delayedLabel })
+        .waitFor();
+      assert.equal(await control.isDisabled(), true);
+      await page.mouse.click(
+        position.x + position.width / 2,
+        position.y + position.height / 2,
+        { clickCount: 3 },
+      );
+      assert.equal(inferenceRequests.get(endpoint), previous + 1);
+      gate.resolve();
+    }
     assert.equal((await response).status(), 200);
+    assert.equal(inferenceRequests.get(endpoint), previous + 1);
   }
   async function requestApproval(expectedStatus = 201) {
     const result = waitResponse('/tool-actions');
@@ -406,14 +462,65 @@ try {
     .getByRole('link', { name: 'Damaged item replacement', exact: true })
     .click();
   await heading('Customer message');
+  assert.equal(inferenceRequests.size, 0);
+  await page.getByText('Current inference', { exact: true }).waitFor();
+  assert.equal(await page.locator('nextjs-portal').count(), 0);
 
   stage = 'mock triage, draft persistence and keyboard citation inspection';
-  await inference('/triage', 'Run AI triage');
+  await inference('/triage', 'Run AI triage', 'Running AI triage…');
+  await page.getByText('AI triage completed.', { exact: true }).waitFor();
+  await inference(
+    '/draft-reply',
+    'Generate cited draft',
+    'Generating cited draft…',
+  );
+  await page
+    .getByText('Policy-grounded draft generated.', { exact: true })
+    .waitFor();
   await inference('/draft-reply', 'Generate cited draft');
+  await page
+    .getByText('Policy-grounded draft generated.', { exact: true })
+    .waitFor();
+  assert.equal(
+    await database.agentRun.count({
+      where: { ticketId: 'ticket_test', runType: 'draft_reply' },
+    }),
+    2,
+  );
+  assert.equal(
+    await database.agentRun.count({
+      where: { ticketId: 'ticket_test', runType: 'triage' },
+    }),
+    1,
+  );
   await button('Copy draft').waitFor();
   await page.reload();
   await button('Copy draft').waitFor();
   await page.getByText('Refund', { exact: true }).waitFor();
+  assert.equal(inferenceRequests.get('/draft-reply'), 2);
+  const previousDraft = await page.locator('.draft.prose-text').innerText();
+  await page.route(
+    '**/api/v1/tickets/ticket_test/draft-reply',
+    (route) =>
+      route.fulfill({
+        status: 502,
+        json: {
+          error: {
+            code: 'AI_PROVIDER_ERROR',
+            message: 'AI generation could not complete.',
+          },
+        },
+      }),
+    { times: 1 },
+  );
+  await button('Generate cited draft').click();
+  await page
+    .getByText('AI generation could not complete.', { exact: true })
+    .waitFor();
+  assert.equal(
+    await page.locator('.draft.prose-text').innerText(),
+    previousDraft,
+  );
   const policy = page.getByRole('button', {
     name: /Damaged item replacement policy/,
   });
@@ -425,6 +532,8 @@ try {
       'Within the return window, a reviewer may consider replacement for a damaged item.',
     )
     .waitFor();
+  await dialog.getByRole('heading', { name: 'Return window' }).waitFor();
+  await dialog.locator('mark').waitFor();
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(
@@ -460,10 +569,17 @@ try {
     { headers: { Origin: origin }, data: {} },
   );
   assert.equal(preApproval.status(), 409);
+  await heading('Supporting evidence');
+  await page.getByRole('link', { name: 'Inspect source draft' }).click();
+  await page
+    .getByRole('button', { name: /Damaged item replacement policy/ })
+    .click();
+  await dialog.locator('mark').waitFor();
+  await page.keyboard.press('Escape');
   await shot('05-approval-required');
   await page
     .getByLabel('Review reason (optional)')
-    .fill('Policy evidence reviewed.');
+    .fill('Policy evidence reviewed.\nHistorical return window confirmed.');
   await button('Approve').click();
   await page.getByLabel('Confirm simulated replacement').check();
   await button('Execute replacement').click();
@@ -472,7 +588,9 @@ try {
     where: { actionId },
   });
   await button('Replay execution').click();
-  await page.getByText('Replay returned the original replacement.').waitFor();
+  await page
+    .getByText('Existing replacement returned through idempotent replay.')
+    .waitFor();
   const second = await database.replacementOrder.findUniqueOrThrow({
     where: { actionId },
   });
@@ -516,6 +634,33 @@ try {
     .getByRole('button', { name: /Damaged item replacement policy/ })
     .waitFor();
   await shot('08-knowledge');
+  for (const query of ['delayed shipment', 'DELAYED SHIPMENT']) {
+    await page.getByLabel('Search policies').fill(query);
+    const results = waitResponse('/documents/search', 'GET');
+    await button('Search').click();
+    const { results: hits } = await (await results).json();
+    assert.equal(hits[0]?.doc_id, 'KB-BROWSER-SHIPPING');
+  }
+  await page.getByLabel('Search policies').fill('alpine trombone');
+  await button('Search').click();
+  await page.getByText('No matching policies', { exact: true }).waitFor();
+  await page.getByLabel('Search policies').fill('markup verification');
+  await button('Search').click();
+  await page
+    .getByRole('button', { name: /Markup verification policy/ })
+    .click();
+  await dialog.getByRole('heading', { name: 'Markup checks' }).waitFor();
+  assert.equal(await dialog.locator('img, script, a').count(), 0);
+  assert.equal(
+    await page.evaluate(() => window.markupExecuted === true),
+    false,
+  );
+  await dialog.getByText('Check one', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  const internal = await page.request.get(
+    origin + '/api/v1/documents/KB-BROWSER-INTERNAL',
+  );
+  assert.equal((await internal.json()).document.content, null);
 
   stage = 'stored evaluations, case and trace inspection';
   await nav('Evaluations').click();
@@ -538,6 +683,23 @@ try {
   await page
     .getByRole('link', { name: 'Draft reply', exact: true })
     .first()
+    .waitFor();
+  await page.getByLabel('Ticket or run ID').fill('ticket_test');
+  await page.getByRole('combobox', { name: /^Provider/ }).selectOption('mock');
+  await page.getByLabel('Run type').selectOption('draft_reply');
+  await page.getByLabel('Processing status').selectOption('succeeded');
+  const filtered = waitResponse('/workspace/traces', 'GET');
+  await button('Filter traces').click();
+  const { runs } = await (await filtered).json();
+  assert.equal(runs.length, 2);
+  assert.ok(
+    runs.every(
+      (run) => run.ticketId === 'ticket_test' && run.runType === 'draft_reply',
+    ),
+  );
+  await page
+    .getByRole('link', { name: 'Draft reply', exact: true })
+    .first()
     .click();
   await heading('Run details');
   await heading('Retrieved policy references');
@@ -545,7 +707,10 @@ try {
   if (liveRun) {
     await page.goto(origin + '/evaluations/' + liveRun);
     await heading('Synthetic evaluation');
-    await page.getByText('Live Gemini', { exact: true }).waitFor();
+    await page
+      .locator('.page-head')
+      .getByText('Live Gemini', { exact: true })
+      .waitFor();
     if (liveBaseline) {
       const comparison = page.getByLabel(
         'Compare with a run from the same dataset revision and inference mode',
@@ -557,9 +722,16 @@ try {
       if (await candidate.count()) {
         await comparison.selectOption(liveBaseline);
         await page.getByText('Compared run', { exact: true }).first().waitFor();
+        await page.getByText(/Regression · -14.3 pp/).waitFor();
+        await page.getByText(/Improvement · \+66.7 pp/).waitFor();
       }
     }
-    await page.locator('summary').first().click();
+    await page.locator('summary').filter({ hasText: 'syn_refund' }).click();
+    await page.getByText('Mismatch', { exact: true }).first().waitFor();
+    await page
+      .locator('.case[open]')
+      .getByText(/draft recommends specialist follow-up/)
+      .waitFor();
     await heading('Case traces');
     await shot('12-live-evaluation');
   }
@@ -593,6 +765,17 @@ try {
       }
       if (width === 1024 && route === 'overview')
         await shot('14-overview-1024');
+      if (width === 390 && route === 'actions/' + actionId) {
+        await button('Replay execution').waitFor();
+        await shot('15-mobile-action');
+      }
+      if (width === 390 && route === 'tickets') {
+        await page
+          .getByRole('list', { name: 'Ticket results' })
+          .getByRole('link', { name: /Damaged item replacement/ })
+          .waitFor();
+        await shot('16-mobile-inbox');
+      }
     }
   }
   await button('Toggle navigation').click();
@@ -601,6 +784,7 @@ try {
     await page.locator(':focus').getAttribute('class'),
     'brand-link',
   );
+  await shot('17-mobile-navigation');
   await nav('Traces').click();
   await heading('Agent traces');
   await button('Toggle navigation').click();
@@ -624,6 +808,9 @@ try {
   assert.equal(browserErrors, 0);
   assert.equal(await database.approval.count(), 2);
   assert.equal(await database.replacementOrder.count(), 1);
+  console.log(
+    'Verified one POST per delayed AI operation, two deliberate draft runs, and no automatic inference on reload.',
+  );
   console.log(
     'Browser workflow passed at 1440, 1024 and 390 px. Two isolated reviews, one simulated replacement, and zero browser runtime errors.',
   );

@@ -327,8 +327,11 @@ describe('knowledge ingestion and inspection', () => {
       adversarial.content,
     );
     expect(
-      (await get('/documents/KB-SECURITY-001')).body.document.trust_status,
-    ).toBe('internal_reference');
+      (await get('/documents/KB-SECURITY-001')).body.document,
+    ).toMatchObject({
+      trust_status: 'internal_reference',
+      content: null,
+    });
     expect((await get('/documents/' + refund.id)).body.document.content).toBe(
       refund.content,
     );

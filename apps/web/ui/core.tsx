@@ -67,6 +67,10 @@ const names: Record<string, string> = {
   partially_completed: 'Partially completed',
   untriaged: 'Untriaged',
   mock: 'Local mock',
+  gemini: 'Live Gemini',
+  damaged_item_historical_return:
+    'Damaged item within its historical return window',
+  escalate_to_human: 'Refer to a specialist',
   live: 'Live Gemini',
   official: 'Official Airtribe',
   synthetic: 'Synthetic',
@@ -95,6 +99,16 @@ export function dateTime(value: string | null | undefined) {
       timeStyle: 'short',
       timeZone: 'Asia/Kolkata',
     }).format(date) + ' IST'
+  );
+}
+export function preciseTime(value: string | null | undefined) {
+  if (!value) return 'N/A';
+  return (
+    new Intl.DateTimeFormat('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date(value)) + ' IST'
   );
 }
 export function calendar(value: string | null | undefined) {

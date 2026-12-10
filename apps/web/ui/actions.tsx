@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { PolicyButton } from './knowledge';
 import { useState } from 'react';
 import { api, useOperation, useResource } from '../lib/api';
-import type { Action } from '../lib/contracts';
+import type { Action, ReviewEvidence } from '../lib/contracts';
 import {
   Badge,
   Card,
@@ -14,6 +15,8 @@ import {
   Loading,
   PageHead,
   dateTime,
+  preciseTime,
+  calendar,
   human,
   segment,
 } from './core';
@@ -142,6 +145,103 @@ export function Actions({ initialStatus }: { initialStatus: string }) {
   );
 }
 
+function CopyIdentifier({ value, label }: { value: string; label: string }) {
+  const copy = useOperation();
+  return (
+    <div className="copy-id">
+      <code title={value}>{value}</code>
+      <button
+        className="button small"
+        type="button"
+        onClick={() =>
+          void copy.run(
+            'Copying…',
+            async () => {
+              await navigator.clipboard.writeText(value);
+            },
+            'Copied.',
+          )
+        }
+      >
+        Copy {label}
+      </button>
+      <Feedback error={copy.error} notice={copy.notice} />
+    </div>
+  );
+}
+
+function SupportingEvidence({ id }: { id: string }) {
+  const evidence = useResource<ReviewEvidence>(
+    '/api/v1/workspace/actions/' + segment(id) + '/evidence',
+  );
+  const data = evidence.data;
+  return (
+    <Card title="Supporting evidence" icon="book" id="source-draft">
+      <div className="card-body stack">
+        <Feedback error={evidence.error} retry={evidence.reload} />
+        {evidence.pending && <Loading label="Loading supporting evidence…" />}
+        {data && (
+          <>
+            <Facts
+              values={[
+                {
+                  label: 'Customer verification',
+                  value: data.verified ? 'Verified' : 'Unverified',
+                },
+                {
+                  label: 'Eligibility assessed on',
+                  value: calendar(data.eligibility.ticketDate),
+                },
+                {
+                  label: 'Return eligibility',
+                  value: <Badge value={data.eligibility.returns.status} />,
+                },
+                {
+                  label: 'Return window expires',
+                  value: calendar(data.eligibility.returns.expiresOn),
+                },
+              ]}
+            />
+            {data.draft ? (
+              <>
+                <h3>Source draft</h3>
+                <CopyIdentifier value={data.draft.id} label="draft ID" />
+                <p className="hint">
+                  {human(data.draft.status)} · {dateTime(data.draft.createdAt)}{' '}
+                  ·{' '}
+                  <Link href={'/traces/' + segment(data.draft.runId)}>
+                    Draft trace
+                  </Link>
+                </p>
+                <div className="citation-list">
+                  {data.draft.citations.length ? (
+                    data.draft.citations.map((citation) => (
+                      <PolicyButton
+                        key={citation.id}
+                        id={citation.id}
+                        title={citation.title}
+                        passages={citation.passages}
+                      />
+                    ))
+                  ) : (
+                    <p className="hint">
+                      No authorized policy citation is currently available.
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="hint">
+                No source draft was recorded for this request.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export function ActionDetail({ id }: { id: string }) {
   const path = '/api/v1/tool-actions/' + segment(id);
   const resource = useResource<{ action: Action }>(path);
@@ -153,19 +253,30 @@ export function ActionDetail({ id }: { id: string }) {
     operationName: 'approve' | 'reject' | 'execute',
     message: string,
   ) {
+    const label =
+      operationName !== 'execute'
+        ? 'Recording decision…'
+        : action?.status === 'executed'
+          ? 'Retrieving existing replacement…'
+          : 'Executing replacement…';
     void operation.run(
-      'Saving…',
+      label,
       async () => {
         try {
-          await api(path + '/' + operationName, {
-            method: 'POST',
-            body:
-              operationName !== 'execute' && reason.trim()
-                ? { reason: reason.trim() }
-                : {},
-          });
-        } finally {
-          resource.reload();
+          const result = await api<{ action: Action }>(
+            path + '/' + operationName,
+            {
+              method: 'POST',
+              body:
+                operationName !== 'execute' && reason.trim()
+                  ? { reason: reason.trim() }
+                  : {},
+            },
+          );
+          resource.replace(result);
+        } catch (error) {
+          await resource.reload();
+          throw error;
         }
       },
       message,
@@ -200,7 +311,9 @@ export function ActionDetail({ id }: { id: string }) {
                     },
                     {
                       label: 'Source draft',
-                      value: action.draft_id && <code>{action.draft_id}</code>,
+                      value: action.draft_id && (
+                        <a href="#source-draft">Inspect source draft</a>
+                      ),
                     },
                     { label: 'Requested by', value: action.requested_by },
                     {
@@ -214,45 +327,65 @@ export function ActionDetail({ id }: { id: string }) {
                       label: 'Approval required',
                       value: action.requires_human_approval ? 'Yes' : 'No',
                     },
-                    { label: 'Policy basis', value: action.policy_basis },
+                    {
+                      label: 'Policy basis',
+                      value: human(action.policy_basis),
+                    },
                     { label: 'Request reason', value: action.payload?.reason },
                   ]}
                 />
               </div>
             </Card>
+            <SupportingEvidence id={id} />
             <Card title="Execution record" icon="trace">
               <div className="card-body">
-                <Facts
-                  values={[
-                    {
-                      label: 'Last attempt',
-                      value: dateTime(action.last_execution_attempt_at),
-                    },
-                    {
-                      label: 'Execution failure',
-                      value:
-                        action.last_execution_failure &&
-                        human(action.last_execution_failure),
-                    },
-                    { label: 'Executed by', value: action.executed_by },
-                    {
-                      label: 'Executed on',
-                      value: dateTime(action.executed_at),
-                    },
-                    {
-                      label: 'Idempotency key',
-                      value: action.payload && (
-                        <code>{action.payload.idempotency_key}</code>
-                      ),
-                    },
-                    {
-                      label: 'Replacement ID',
-                      value: action.result && (
-                        <code>{action.result.replacement_id}</code>
-                      ),
-                    },
-                  ]}
-                />
+                {!action.executed_at && (
+                  <p className="hint">
+                    This action has not executed.{' '}
+                    {action.last_execution_failure
+                      ? human(action.last_execution_failure) + '.'
+                      : ''}
+                  </p>
+                )}
+                {action.result && (
+                  <Facts
+                    values={[
+                      {
+                        label: 'Last attempt',
+                        value: dateTime(action.last_execution_attempt_at),
+                      },
+                      {
+                        label: 'Execution failure',
+                        value:
+                          action.last_execution_failure &&
+                          human(action.last_execution_failure),
+                      },
+                      { label: 'Executed by', value: action.executed_by },
+                      {
+                        label: 'Executed on',
+                        value: preciseTime(action.executed_at),
+                      },
+                      {
+                        label: 'Idempotency key',
+                        value: action.payload && (
+                          <CopyIdentifier
+                            value={action.payload.idempotency_key}
+                            label="request key"
+                          />
+                        ),
+                      },
+                      {
+                        label: 'Replacement ID',
+                        value: action.result && (
+                          <CopyIdentifier
+                            value={action.result.replacement_id}
+                            label="replacement ID"
+                          />
+                        ),
+                      },
+                    ]}
+                  />
+                )}
                 {action.result?.simulated && (
                   <p className="hint">
                     Simulated replacement recorded for {action.result.sku} on
@@ -264,32 +397,45 @@ export function ActionDetail({ id }: { id: string }) {
           </div>
           <Card title="Human review" icon="actions">
             <div className="card-body stack">
-              <Feedback error={operation.error} notice={operation.notice} />
+              <div className="operation-feedback">
+                {operation.pending ? (
+                  <Loading label={operation.pending} />
+                ) : (
+                  <Feedback error={operation.error} notice={operation.notice} />
+                )}
+              </div>
               {action.approval && (
-                <Facts
-                  values={[
-                    {
-                      label: 'Decision',
-                      value: <Badge value={action.approval.decision} />,
-                    },
-                    { label: 'Reviewer', value: action.approval.reviewer_id },
-                    {
-                      label: 'Reviewed on',
-                      value: dateTime(action.approval.created_at),
-                    },
-                    { label: 'Review reason', value: action.approval.reason },
-                  ]}
-                />
+                <>
+                  <Facts
+                    values={[
+                      {
+                        label: 'Decision',
+                        value: <Badge value={action.approval.decision} />,
+                      },
+                      { label: 'Reviewer', value: action.approval.reviewer_id },
+                      {
+                        label: 'Reviewed on',
+                        value: dateTime(action.approval.created_at),
+                      },
+                    ]}
+                  />
+                  <div className="recorded-reason">
+                    <h3>Review reason</h3>
+                    <p>{action.approval.reason || 'No reason recorded.'}</p>
+                  </div>
+                </>
               )}
               {action.status === 'approval_required' && (
                 <>
                   <p className="hint">
-                    Review the order and policy basis before approving a
-                    simulated replacement.
+                    Action submitted for approval. Inspect the supporting
+                    evidence before deciding.
                   </p>
                   <label>
                     Review reason (optional)
-                    <input
+                    <textarea
+                      rows={3}
+                      disabled={busy}
                       value={reason}
                       maxLength={300}
                       onChange={(event) => setReason(event.target.value)}
@@ -315,9 +461,13 @@ export function ActionDetail({ id }: { id: string }) {
               )}
               {action.status === 'approved' && (
                 <>
+                  <p className="hint">
+                    Approved. Confirm to record the simulated replacement.
+                  </p>
                   <label className="checkbox">
                     <input
                       type="checkbox"
+                      disabled={busy}
                       checked={confirmed}
                       onChange={(event) => setConfirmed(event.target.checked)}
                     />
@@ -347,7 +497,7 @@ export function ActionDetail({ id }: { id: string }) {
                     onClick={() =>
                       change(
                         'execute',
-                        'Replay returned the original replacement.',
+                        'Existing replacement returned through idempotent replay.',
                       )
                     }
                   >
@@ -358,7 +508,6 @@ export function ActionDetail({ id }: { id: string }) {
               {action.status === 'rejected' && (
                 <p className="hint">Review is closed.</p>
               )}
-              {operation.pending && <Loading label={operation.pending} />}
             </div>
           </Card>
         </div>

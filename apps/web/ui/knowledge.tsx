@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { PolicyText } from './policy-text';
 import { useResource } from '../lib/api';
 import type { Policy, SearchHit } from '../lib/contracts';
 import {
@@ -16,7 +17,15 @@ import {
   segment,
 } from './core';
 
-export function PolicyButton({ id, title }: { id: string; title: string }) {
+export function PolicyButton({
+  id,
+  title,
+  passages = [],
+}: {
+  id: string;
+  title: string;
+  passages?: string[];
+}) {
   const [opened, setOpened] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -74,13 +83,25 @@ export function PolicyButton({ id, title }: { id: string; title: string }) {
                     label: 'Trust',
                     value: <Badge value={policy.trust_status} />,
                   },
-                  { label: 'Version', value: policy.version },
+                  { label: 'Source revision', value: policy.version },
                   { label: 'Audience', value: policy.audience },
-                  { label: 'Updated', value: dateTime(policy.updated_at) },
+                  {
+                    label: 'Repository record updated',
+                    value: dateTime(policy.updated_at),
+                  },
                 ]}
               />
+              <p className="hint policy-metadata">
+                The source revision comes from the policy. The repository
+                timestamp reflects when the local record was imported or
+                updated.
+              </p>
               {policy.trust_status === 'policy' && policy.content ? (
-                <div className="prose-text policy-text">{policy.content}</div>
+                <PolicyText
+                  content={policy.content}
+                  title={policy.title}
+                  passages={passages}
+                />
               ) : (
                 <p className="hint">
                   This document is unavailable as customer-facing policy

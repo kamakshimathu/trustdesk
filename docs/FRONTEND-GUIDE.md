@@ -21,7 +21,7 @@ The Next.js App Router serves the support workspace. The Express API owns data a
 
 The client fetches same-origin JSON through one typed request helper, cancels obsolete reads, and sends inference requests only when an operator clicks. Failed inference preserves prior saved results and displays the latest error. Ticket-specific content and provider output render as text. Citations show trusted policy bodies only. The knowledge page uses full-text relevance for ordering and exposes no ingestion or trust controls.
 
-The inbox and overview query the latest successful triage, independently of evaluation labels. The action list shows up to 100 recent requests per state, the trace list shows 50, and evaluation history shows 30. Detail URLs remain available outside those windows. Evaluation cases from the official runner link to persisted trace records. Synthetic and regression cases show inline stage records with timings and safe error codes.
+The inbox and overview query the latest successful triage, independently of evaluation labels. The action list shows up to 100 recent requests per state. Traces can be searched by ticket or run ID and filtered by provider, run type or processing state. Evaluation history shows the latest 30 runs. Detail URLs remain available outside those windows. Evaluation cases from the official runner link to persisted trace records. Synthetic and regression cases show inline stage records with timings and safe error codes.
 
 ## Instructor walkthrough
 
@@ -44,10 +44,12 @@ npm.cmd run build
 npm.cmd run test:browser
 ```
 
-The browser runner needs the `trustdesk_test` database described in the README, available loopback ports 3001 and 3030, and Microsoft Edge. Set `TRUSTDESK_BROWSER_CHANNEL` to `chrome` to use an existing Google Chrome installation. If using a custom API port, set `TRUSTDESK_API_PORT` consistently for the build and the browser runner. It launches the compiled services, migrates a temporary test schema, seeds synthetic operational records, and runs a local mock evaluation using an independent regression case. When available, the runner copies the persisted official mock summary and synthetic Gemini cases into the test schema for display checks. The test sends zero new Gemini requests. Screenshots are written under the ignored `.reference/frontend-verification/` directory. The runner removes the schema and stops its child processes.
+The browser runner needs the `trustdesk_test` database described in the README, available loopback ports 3001 and 3030, and Microsoft Edge. Set `TRUSTDESK_BROWSER_CHANNEL` to `chrome` to use an existing Google Chrome installation. If using a custom API port, set `TRUSTDESK_API_PORT` consistently for the build and the browser runner. It launches the compiled services, migrates a temporary test schema, seeds synthetic operational records, and runs a local mock evaluation using an independent regression case. When available, the runner copies the persisted official mock summary and synthetic Gemini cases into the test schema for display checks. The test sends zero new Gemini requests. Screenshots are written under the ignored `.reference/frontend-qa/` directory. The runner removes the schema and stops its child processes.
 
 The sidebar collapses on small screens, and data tables scroll inside labelled regions. Keyboard focus, form labels, textual statuses, semantic landmarks, a native policy dialog and reduced-motion styling support normal browser navigation.
 
 The 10 December 2026 Edge run passed at 1440, 1024 and 390 pixels. It covered a stale session, inbox retry, draft persistence, keyboard citation inspection, an ambiguous request retry, pre-approval execution denial, approval, execution replay, separate rejection, knowledge search, persisted evaluation results and trace inspection. The isolated run recorded two reviews and one simulated replacement. Development retained zero actions, approvals and replacements.
+
+The [QA report](QA-REPORT.md) covers the investigation and final test scope. The [isolated demo launcher](DEMO-GUIDE.md) starts with a freshly seeded workflow.
 
 The application uses a shared demo actor. Separate reviewer identities and production authentication are outside this workspace. Evaluation launch stays in the CLI, replacement execution is a database simulation, and replies are available for copying.

@@ -28,6 +28,7 @@ beforeAll(async () => {
   pack.tickets[0].body =
     'My parcel arrived damaged and I would like a replacement. Contact demo@example.test.';
   pack.orders[0].items[0].quantity = 1;
+  pack.tickets.push({ ...pack.tickets[0], ticket_id: 'ticket_parallel' });
   await ingestPack(database(), pack);
   await database().knowledgeDocument.createMany({
     data: [
@@ -249,7 +250,7 @@ describe('AI HTTP and persistence', () => {
     );
     const app = appWith(slow);
     const one = post(app, 'ticket_test/triage').then((r) => r);
-    const two = post(app, 'ticket_test/triage').then((r) => r);
+    const two = post(app, 'ticket_parallel/triage').then((r) => r);
     await ready;
     try {
       await get(app, 'tickets/ticket_test').timeout(1200).expect(200);

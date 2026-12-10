@@ -73,47 +73,65 @@ type Result<T> = {
   pending: boolean;
 };
 
-export function useResource<T>(
-  path: string | null,
-): Omit<Result<T>, 'path'> & { reload: () => void } {
+export function useResource<T>(path: string | null): Omit<Result<T>, 'path'> & {
+  reload: () => Promise<void>;
+  replace: (data: T) => void;
+} {
   const [result, setResult] = useState<Result<T>>({
     path,
     pending: Boolean(path),
   });
-  const [revision, setRevision] = useState(0);
-  const reload = useCallback(() => {
-    setResult((old) => ({ ...old, pending: true }));
-    setRevision((value) => value + 1);
-  }, []);
+  const active = useRef<AbortController | null>(null);
+  const boundPath = useRef<string | null>(null);
+
+  const reload = useCallback(async () => {
+    if (!path || boundPath.current !== path) return;
+    active.current?.abort();
+    const request = new AbortController();
+    active.current = request;
+    setResult((old) => ({
+      path,
+      pending: true,
+      data: old.path === path ? old.data : undefined,
+    }));
+    try {
+      const data = await api<T>(path, { signal: request.signal });
+      if (!request.signal.aborted) setResult({ path, data, pending: false });
+    } catch (error) {
+      if (!request.signal.aborted)
+        setResult((old) => ({
+          ...old,
+          path,
+          error: error as Error,
+          pending: false,
+        }));
+    }
+  }, [path]);
 
   useEffect(() => {
     if (!path) return;
-    const abort = new AbortController();
-    const timer = window.setTimeout(() => {
-      setResult((old) => ({
-        path,
-        pending: true,
-        data: old.path === path ? old.data : undefined,
-      }));
-      void api<T>(path, { signal: abort.signal }).then(
-        (data) => {
-          if (!abort.signal.aborted) setResult({ path, data, pending: false });
-        },
-        (error: Error) => {
-          if (!abort.signal.aborted)
-            setResult((old) => ({ ...old, path, error, pending: false }));
-        },
-      );
-    }, 0);
+    boundPath.current = path;
+    const timer = window.setTimeout(() => void reload(), 0);
     return () => {
+      boundPath.current = null;
       window.clearTimeout(timer);
-      abort.abort();
+      active.current?.abort();
     };
-  }, [path, revision]);
+  }, [path, reload]);
+
+  const replace = useCallback(
+    (data: T) => {
+      if (!path || boundPath.current !== path) return;
+      active.current?.abort();
+      setResult({ path, data, pending: false });
+    },
+    [path],
+  );
 
   return {
     ...(result.path === path ? result : { pending: Boolean(path) }),
     reload,
+    replace,
   };
 }
 
@@ -122,15 +140,19 @@ export function useOperation() {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<Error>();
   const [notice, setNotice] = useState('');
-  async function run(label: string, work: () => Promise<void>, success = '') {
+  async function run(
+    label: string,
+    work: () => Promise<void | string>,
+    success = '',
+  ) {
     if (lock.current) return;
     lock.current = true;
     setPending(label);
     setError(undefined);
     setNotice('');
     try {
-      await work();
-      setNotice(success);
+      const message = await work();
+      setNotice(message ?? success);
     } catch (reason) {
       setError(
         reason instanceof Error

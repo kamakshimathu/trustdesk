@@ -22,6 +22,7 @@
     "test": "npm test -w @trustdesk/api",
     "test:unit": "npm run test:unit -w @trustdesk/api",
     "test:browser": "node scripts/frontend-smoke.mjs",
+    "demo": "node scripts/demo.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

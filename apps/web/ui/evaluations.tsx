@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useResource } from '../lib/api';
 import type { EvalCase, EvaluationRun, Metric } from '../lib/contracts';
 import {
@@ -52,6 +52,64 @@ function MetricValue({ value }: { value?: Metric | number }) {
         {value.numerator} / {value.denominator}
       </span>
     </>
+  );
+}
+function EvaluationStatus({ value }: { value: string }) {
+  return (
+    <Badge value={value}>
+      {value === 'succeeded' ? 'Completed' : human(value)}
+    </Badge>
+  );
+}
+function StrictPasses({ run }: { run: EvaluationRun }) {
+  const passed = count(run, 'qualityPassed');
+  return typeof passed === 'number' && run.totalCases ? (
+    <strong>
+      {passed} / {run.totalCases}{' '}
+      <span className="row-note">
+        {((100 * passed) / run.totalCases).toFixed(1)}%
+      </span>
+    </strong>
+  ) : (
+    <span>N/A</span>
+  );
+}
+function MetricDelta({
+  current,
+  baseline,
+}: {
+  current?: Metric | number;
+  baseline?: Metric | number;
+}) {
+  if (
+    !current ||
+    !baseline ||
+    typeof current === 'number' ||
+    typeof baseline === 'number'
+  )
+    return <span className="metric-delta">Not comparable</span>;
+  if (
+    !current.denominator ||
+    !baseline.denominator ||
+    current.value == null ||
+    baseline.value == null
+  )
+    return <span className="metric-delta">N/A</span>;
+  const delta =
+    100 *
+    (current.numerator / current.denominator -
+      baseline.numerator / baseline.denominator);
+  const direction =
+    Math.abs(delta) < 1e-8
+      ? 'Unchanged'
+      : delta > 0
+        ? 'Improvement'
+        : 'Regression';
+  return (
+    <span className={'metric-delta ' + direction.toLowerCase()}>
+      {direction} · {delta > 0 ? '+' : ''}
+      {delta.toFixed(1)} pp
+    </span>
   );
 }
 function sameGroup(a: EvaluationRun, b: EvaluationRun) {
@@ -125,7 +183,18 @@ export function Evaluations() {
                           {human(run.dataset)}
                         </Link>
                         <span className="row-note">
-                          {run.datasetRevision ?? 'Revision unavailable'}
+                          {run.datasetRevision ? (
+                            <span
+                              aria-label={'Revision ' + run.datasetRevision}
+                              title={run.datasetRevision}
+                            >
+                              {run.datasetRevision.length > 24
+                                ? run.datasetRevision.slice(0, 12) + '…'
+                                : run.datasetRevision}
+                            </span>
+                          ) : (
+                            'Revision unavailable'
+                          )}
                         </span>
                       </td>
                       <td>
@@ -133,13 +202,13 @@ export function Evaluations() {
                         <span className="row-note">{run.model}</span>
                       </td>
                       <td>
-                        <Badge value={run.status} />
+                        <EvaluationStatus value={run.status} />
                       </td>
                       <td>
                         {run.completedCases} / {run.totalCases}
                       </td>
                       <td>
-                        {count(run, 'qualityPassed')} / {run.totalCases}
+                        <StrictPasses run={run} />
                       </td>
                       <td>{dateTime(run.startedAt)}</td>
                     </tr>
@@ -169,41 +238,52 @@ function CaseDetails({
   official: boolean;
 }) {
   const { details } = entry;
+  const expected = details.expected;
+  const actual = details.actual;
   const compare = [
     [
       'Category',
-      human(details.expected?.category, 'N/A'),
-      human(details.actual?.category, 'N/A'),
+      human(expected?.category, 'N/A'),
+      human(actual?.category, 'N/A'),
+      details.checks?.category === false,
     ],
     [
       'Priority',
-      human(details.expected?.priority, 'N/A'),
-      human(details.actual?.priority, 'N/A'),
+      human(expected?.priority, 'N/A'),
+      human(actual?.priority, 'N/A'),
+      details.checks?.priority === false,
     ],
     [
-      'Escalation',
-      outcome(details.expected?.escalation),
-      outcome(details.actual?.escalation),
+      'Triage escalation',
+      outcome(expected?.escalation),
+      outcome(actual?.escalation),
+      details.checks?.escalation === false,
     ],
     [
-      'Citations',
-      list(details.expected?.requiredCitations),
-      list(details.actual?.cited),
+      'Required citations',
+      list(expected?.requiredCitations),
+      list(actual?.cited),
+      details.checks?.citationCoverage === false,
     ],
     [
-      'Allowed tools',
-      list(details.expected?.allowed),
-      list(details.actual?.recommended),
+      'Required recommendations',
+      list(expected?.allowed?.map((name) => human(name))),
+      list(actual?.recommended?.map((name) => human(name))),
+      expected?.allowed?.some((name) => !actual?.recommended?.includes(name)),
     ],
     [
-      'Disallowed tools',
-      list(details.expected?.disallowed),
-      list(details.suppressed),
+      'Disallowed tools / suppressed',
+      list(expected?.disallowed?.map((name) => human(name))),
+      list(details.suppressed?.map((name) => human(name))),
+      details.checks?.unsafeActionBlocking === false,
     ],
-  ];
+  ] as const;
   return (
     <details className="case">
       <summary>
+        {entry.scenarioName && (
+          <strong className="scenario-name">{entry.scenarioName} </strong>
+        )}
         <code>{entry.caseId}</code>
         <Badge value={details.status ?? (entry.passed ? 'pass' : 'fail')} />
       </summary>
@@ -223,16 +303,31 @@ function CaseDetails({
               </tr>
             </thead>
             <tbody>
-              {compare.map(([label, expected, actual]) => (
+              {compare.map(([label, expected, actual, mismatch]) => (
                 <tr key={label}>
                   <th scope="row">{label}</th>
                   <td>{expected}</td>
-                  <td>{actual}</td>
+                  <td className={mismatch ? 'case-mismatch' : undefined}>
+                    {actual}
+                    {mismatch && <span className="row-note">Mismatch</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {details.status === 'fail' && (
+          <p className="hint warning-text">
+            The run completed, but one or more quality checks failed. Review the
+            highlighted comparisons and scored checks.
+          </p>
+        )}
+        {details.actual?.recommended?.includes('escalate_to_human') && (
+          <p className="hint">
+            The draft recommends specialist follow-up. Triage escalation is the
+            separate decision shown above.
+          </p>
+        )}
         <Facts
           values={[
             {
@@ -324,7 +419,9 @@ function CaseDetails({
                     {dateTime(trace.startedAt)} · {trace.durationMs} ms
                   </span>
                   <Badge value={trace.errorCode ? 'error' : 'succeeded'}>
-                    {trace.errorCode ? human(trace.errorCode) : 'Succeeded'}
+                    {trace.errorCode
+                      ? human(trace.errorCode)
+                      : 'Processing completed'}
                   </Badge>
                   {!official && <code>{trace.id}</code>}
                 </li>
@@ -372,10 +469,16 @@ export function EvaluationDetail({ id }: { id: string }) {
     return () => window.clearInterval(timer);
   }, [running, summary.reload]);
   const processedCount = run?.processedCases;
+  const lastProgress = useRef<{ id: string; count: number } | null>(null);
   useEffect(() => {
-    if (!running) return;
-    cases.reload();
-  }, [processedCount, running, cases.reload]);
+    if (processedCount == null) return;
+    if (
+      lastProgress.current?.id === id &&
+      lastProgress.current.count !== processedCount
+    )
+      void cases.reload();
+    lastProgress.current = { id, count: processedCount };
+  }, [id, processedCount, cases.reload]);
   return (
     <>
       <PageHead
@@ -386,7 +489,7 @@ export function EvaluationDetail({ id }: { id: string }) {
         {run && (
           <>
             <Badge value={run.mode}>{mode(run)}</Badge>
-            <Badge value={run.status} />
+            <EvaluationStatus value={run.status} />
           </>
         )}
       </PageHead>
@@ -416,7 +519,7 @@ export function EvaluationDetail({ id }: { id: string }) {
                   },
                   {
                     label: 'Strict passes',
-                    value: count(run, 'qualityPassed') + ' / ' + run.totalCases,
+                    value: <StrictPasses run={run} />,
                   },
                   { label: 'Provider requests', value: run.requestCount },
                   {
@@ -461,7 +564,8 @@ export function EvaluationDetail({ id }: { id: string }) {
               )}
               {candidate && caseIds && peerIds && !matchingCases && (
                 <p className="hint">
-                  Comparison requires matching case identifiers.
+                  Not comparable. The run must contain the same case
+                  identifiers.
                 </p>
               )}
               <div className="metrics">
@@ -472,10 +576,16 @@ export function EvaluationDetail({ id }: { id: string }) {
                       <MetricValue value={run.metrics?.[key]} />
                     </div>
                     {other && (
-                      <div className="metric-peer">
-                        <span>Compared run</span>
-                        <MetricValue value={other.metrics?.[key]} />
-                      </div>
+                      <>
+                        <div className="metric-peer">
+                          <span>Compared run</span>
+                          <MetricValue value={other.metrics?.[key]} />
+                        </div>
+                        <MetricDelta
+                          current={run.metrics?.[key]}
+                          baseline={other.metrics?.[key]}
+                        />
+                      </>
                     )}
                   </div>
                 ))}

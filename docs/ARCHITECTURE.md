@@ -20,6 +20,8 @@ The test suite provisions unique schemas in a dedicated PostgreSQL test database
 
 The authenticated workspace read models provide inbox search and paging, latest persisted triage and drafts, overview counts, action history and recent traces. They preserve the existing mutation contracts. The browser builds a stable request key from the ticket, source draft, order and SKU. PostgreSQL remains the authority for approval, eligibility and idempotency. See the [frontend guide](FRONTEND-GUIDE.md) for the page and test inventory.
 
+AI submissions are guarded per ticket and stage in the local API process. The browser keeps the operation locked through its persisted refresh and cancels obsolete reads. Provider metadata reports whether the configured provider may process the current ticket. Hosted inference rejects imported tickets and excludes official policy IDs and source paths. Review evidence uses the request's original draft and current authorization of cited documents.
+
 ## Knowledge retrieval
 
 The additive knowledge migration records trust status and reason, retains source fields, and records the demo actor for future uploads. The seed and API uploader share a write lock. The API treats uploads as quarantined until a future review workflow assigns policy authority. The pinned reference classifies trusted sources by canonical ID and source path.

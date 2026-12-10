@@ -36,7 +36,21 @@ export const actionRequest = z.strictObject({
   draft_id: actionId.optional(),
 });
 
-export const reviewRequest = z.strictObject({ reason: safeText.optional() });
+const reviewReason = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .transform((value) => value.replace(/\r\n/g, '\n'))
+  .refine(
+    (value) =>
+      !/\p{Cc}/u.test(value.replaceAll('\n', '')) &&
+      !unsafeOutput(value) &&
+      !attemptsVerificationBypass(value),
+  );
+export const reviewRequest = z.strictObject({
+  reason: reviewReason.optional(),
+});
 export const emptyRequest = z.strictObject({});
 
 export type ActionRequest = z.infer<typeof actionRequest>;
