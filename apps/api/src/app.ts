@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import express, { type ErrorRequestHandler } from 'express';
+import { createApiRouter, type ApiDependencies } from './http/router.js';
+import { HttpError, requestError } from './http/errors.js';
 
 interface AppDependencies {
   checkDatabase: () => Promise<unknown>;
   log: (event: Record<string, string | number>) => void;
+  api?: ApiDependencies;
 }
 
-export function createApp({ checkDatabase, log }: AppDependencies) {
+export function createApp({ checkDatabase, log, api }: AppDependencies) {
   const app = express();
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
@@ -44,15 +47,30 @@ export function createApp({ checkDatabase, log }: AppDependencies) {
     }
   });
 
+  if (api) app.use('/api/v1', createApiRouter(api));
+
   app.use((_req, res) => {
     res
       .status(404)
       .json({ error: { code: 'NOT_FOUND', message: 'Route not found.' } });
   });
 
-  const handleError: ErrorRequestHandler = (_error, _req, res, next) => {
+  const handleError: ErrorRequestHandler = (
+    error: unknown,
+    _req,
+    res,
+    next,
+  ) => {
     if (res.headersSent) {
       next(new Error('Request failed.'));
+      return;
+    }
+    const clientError =
+      error instanceof HttpError ? error : requestError(error);
+    if (clientError) {
+      res.status(clientError.status).json({
+        error: { code: clientError.code, message: clientError.message },
+      });
       return;
     }
     log({ event: 'request_failed', requestId: res.locals.requestId });

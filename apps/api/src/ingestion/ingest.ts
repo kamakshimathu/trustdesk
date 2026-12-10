@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../generated/prisma/client.js';
+import { officialTrust, PACK_WRITE_LOCK } from '../knowledge/trust.js';
 import { validatePack } from './pack.js';
 
 const toDate = (value: string | null) =>
@@ -9,7 +10,7 @@ export async function ingestPack(database: PrismaClient, input: unknown) {
   return database.$transaction(
     async (tx) => {
       // Serialize seed runs against the same database and avoid partial writes.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(702019601)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PACK_WRITE_LOCK}::bigint)`;
 
       for (const row of pack.customers) {
         const data = {
@@ -97,7 +98,7 @@ export async function ingestPack(database: PrismaClient, input: unknown) {
       for (const data of pack.documents) {
         await tx.knowledgeDocument.upsert({
           where: { id: data.id },
-          create: data,
+          create: { ...data, ...officialTrust(data.id, data.sourcePath) },
           update: {},
         });
       }

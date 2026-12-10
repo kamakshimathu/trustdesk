@@ -16,8 +16,16 @@ const configSchema = z.object({
   LOG_LEVEL: z.enum(['info', 'silent']).default('info'),
 });
 
-export function parseConfig(env: NodeJS.ProcessEnv) {
-  const result = configSchema.safeParse(env);
+const authSchema = z.object({
+  DEMO_API_TOKEN: z.string().regex(/^[A-Za-z0-9_-]{32,128}$/),
+  DEMO_ACTOR_ID: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .default('demo-support-agent'),
+});
+
+function parseEnvironment<T>(schema: z.ZodType<T>, env: NodeJS.ProcessEnv) {
+  const result = schema.safeParse(env);
   if (!result.success) {
     const fields = new Set(
       result.error.issues.map((issue) => issue.path.join('.')),
@@ -27,4 +35,13 @@ export function parseConfig(env: NodeJS.ProcessEnv) {
     );
   }
   return result.data;
+}
+
+export function parseConfig(env: NodeJS.ProcessEnv) {
+  return parseEnvironment(configSchema, env);
+}
+
+export function parseDemoAuth(env: NodeJS.ProcessEnv) {
+  const auth = parseEnvironment(authSchema, env);
+  return { token: auth.DEMO_API_TOKEN, actorId: auth.DEMO_ACTOR_ID };
 }

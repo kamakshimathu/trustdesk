@@ -2,7 +2,7 @@
 
 TrustDesk is an AI support operations capstone. The finished workflow will help a support agent triage tickets, write policy-grounded replies, and review a simulated replacement before it can execute.
 
-Milestone 1 includes the Express API foundation, a Next.js placeholder, PostgreSQL migrations, validated Airtribe data ingestion, and foundation tests. The runtime API currently serves `GET /health` and `GET /ready`. Ticket APIs, authentication, retrieval, AI workflows, action execution, and the evaluation runner are planned.
+Milestone 2 adds demo bearer authentication, ticket listing and business context, document ingestion and inspection, and ranked PostgreSQL policy retrieval. The Next.js page verifies demo API access. AI workflows, action execution, the evaluation runner, and the support dashboard are planned.
 
 ## Prerequisites
 
@@ -31,6 +31,14 @@ The acquisition script retrieves the audited Airtribe revision under the ignored
 
 ## Run locally
 
+Set `DEMO_API_TOKEN` to a randomly generated 32–128 character URL-safe token in the ignored root `.env`. The following command prints a random value for your local configuration. `DEMO_ACTOR_ID` defaults to `demo-support-agent`.
+
+```powershell
+node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+For an existing Milestone 1 setup, keep the current `.env` and data volume. Add the token, generate the client, deploy the migration, and rerun the seed.
+
 Run each command in its own terminal.
 
 ```powershell
@@ -38,12 +46,14 @@ npm.cmd run dev:api
 npm.cmd run dev:web
 ```
 
-The frontend is at `http://127.0.0.1:3000`. The API is at `http://127.0.0.1:3001` by default.
+The frontend is at `http://127.0.0.1:3000`. Paste your token into its access-check form. The API is at `http://127.0.0.1:3001` by default. If you change `API_PORT`, set the same port as `TRUSTDESK_API_PORT` in the web process environment before web development or the production build.
 
 | Endpoint      | Response                                                               |
 | ------------- | ---------------------------------------------------------------------- |
 | `GET /health` | HTTP 200 when the API is serving requests                              |
 | `GET /ready`  | HTTP 200 after a PostgreSQL query succeeds, or HTTP 503 if unavailable |
+
+Protected ticket and knowledge routes and the session endpoint accept `Authorization: Bearer <token>`. See the [API and retrieval guide](docs/API-AND-RETRIEVAL.md) for request examples, response shapes, demo authentication limits, and quarantine behavior.
 
 For production-mode local smoke tests, run `npm.cmd run build`, then `npm.cmd run start:api` and `npm.cmd run start:web` in separate terminals.
 
@@ -60,7 +70,7 @@ npm.cmd run typecheck
 npm.cmd run build
 ```
 
-The integration tests deploy the checked-in migration to a randomly named schema inside `trustdesk_test` and remove that schema afterward. The development database is outside that cleanup. Use `npm.cmd run test:unit` for the suite that does not require PostgreSQL.
+The integration tests deploy the checked-in migrations to randomly named schemas inside `trustdesk_test` and remove those schemas afterward. The development database is outside that cleanup. Use `npm.cmd run test:unit` for the suite that does not require PostgreSQL.
 
 ## Repository layout
 

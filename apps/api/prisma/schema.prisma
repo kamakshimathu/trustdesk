@@ -69,6 +69,12 @@ enum RunStatus {
   failed
 }
 
+enum DocumentTrust {
+  policy
+  internal_reference
+  quarantined
+}
+
 model Customer {
   id        String   @id
   name      String
@@ -150,14 +156,17 @@ model TicketSeedExpectation {
 }
 
 model KnowledgeDocument {
-  id         String          @id
-  title      String
-  content    String
-  sourcePath String          @unique
-  version    String
-  audience   String
-  updatedAt  DateTime        @updatedAt @db.Timestamptz(3)
-  citations  DraftCitation[]
+  id          String          @id
+  title       String
+  content     String
+  sourcePath  String          @unique
+  version     String
+  audience    String
+  trustStatus DocumentTrust   @default(quarantined)
+  trustReason String          @default("unreviewed")
+  ingestedBy  String?
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+  citations   DraftCitation[]
 }
 
 model ToolDefinition {

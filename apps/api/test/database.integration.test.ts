@@ -1,56 +1,15 @@
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+﻿import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
-import { loadLocalEnv, parseConfig } from '../src/config.js';
-import { createDatabase } from '../src/database.js';
 import { ingestPack } from '../src/ingestion/ingest.js';
 import { fixture } from './fixture.js';
+import { useTestDatabase } from './test-database.js';
 
-const schema = `test_${randomUUID().replaceAll('-', '')}`;
-const require = createRequire(import.meta.url);
-let database: ReturnType<typeof createDatabase>;
-
-beforeAll(() => {
-  loadLocalEnv();
-  const testUrl = new URL(parseConfig(process.env).DATABASE_URL);
-  if (decodeURIComponent(testUrl.pathname) === '/trustdesk_test') {
-    throw new Error(
-      'Configure DATABASE_URL for development before running the isolated database tests.',
-    );
-  }
-  testUrl.pathname = '/trustdesk_test';
-  testUrl.searchParams.set('schema', schema);
-  const cli = join(
-    dirname(require.resolve('prisma/package.json')),
-    'build',
-    'index.js',
-  );
-  database = createDatabase(testUrl.href);
-  execFileSync(process.execPath, [cli, 'migrate', 'deploy'], {
-    env: { ...process.env, DATABASE_URL: testUrl.href },
-    stdio: 'ignore',
-    timeout: 45000,
-  });
-}, 50000);
-
-afterAll(async () => {
-  if (!database) return;
-  try {
-    // The database path above is fixed and the schema name comes from a fresh UUID.
-    await database.$executeRawUnsafe(
-      `DROP SCHEMA IF EXISTS "${schema}" CASCADE`,
-    );
-  } finally {
-    await database.$disconnect();
-  }
-});
+const getDatabase = useTestDatabase();
 
 describe('PostgreSQL foundation', () => {
   it('reports readiness after connecting through Prisma', async () => {
+    const database = getDatabase();
     const app = createApp({
       checkDatabase: () => database.$queryRaw`SELECT 1`,
       log: vi.fn(),
@@ -61,6 +20,7 @@ describe('PostgreSQL foundation', () => {
   });
 
   it('loads all seed entities and preserves IDs and timestamps on a rerun', async () => {
+    const database = getDatabase();
     const pack = fixture();
     const first = await ingestPack(database, pack);
     expect(first).toEqual({
@@ -107,7 +67,7 @@ describe('PostgreSQL foundation', () => {
 
   it('enforces foreign keys in PostgreSQL', async () => {
     await expect(
-      database.ticket.create({
+      getDatabase().ticket.create({
         data: {
           id: 'invalid_test',
           customerId: 'missing_customer',

@@ -1,0 +1,132 @@
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
+import {
+  isOfficialDocument,
+  OFFICIAL_SOURCE_PREFIX,
+  PACK_WRITE_LOCK,
+} from './trust.js';
+
+export interface DocumentInput {
+  id: string;
+  title: string;
+  content: string;
+  sourcePath: string;
+  version: string;
+  audience: string;
+}
+
+interface SearchHit {
+  doc_id: string;
+  title: string;
+  snippet: string;
+  score: number;
+}
+
+export class DocumentConflict extends Error {}
+
+export function getDocument(database: PrismaClient, id: string) {
+  return database.knowledgeDocument.findUnique({ where: { id } });
+}
+
+export async function ingestDocuments(
+  database: PrismaClient,
+  documents: DocumentInput[],
+  actorId: string,
+) {
+  try {
+    return await database.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PACK_WRITE_LOCK}::bigint)`;
+      const existing = await tx.knowledgeDocument.findMany({
+        where: {
+          OR: [
+            { id: { in: documents.map(({ id }) => id) } },
+            {
+              sourcePath: { in: documents.map(({ sourcePath }) => sourcePath) },
+            },
+          ],
+        },
+      });
+      const byId = new Map(existing.map((document) => [document.id, document]));
+      const bySource = new Map(
+        existing.map((document) => [document.sourcePath, document]),
+      );
+      const inserts = [];
+
+      for (const document of documents) {
+        const previous = byId.get(document.id);
+        if (previous) {
+          const fields = [
+            'title',
+            'content',
+            'sourcePath',
+            'version',
+            'audience',
+          ] as const;
+          if (fields.some((key) => previous[key] !== document[key]))
+            throw new DocumentConflict();
+          continue;
+        }
+        if (
+          bySource.has(document.sourcePath) ||
+          isOfficialDocument(document.id) ||
+          document.sourcePath.startsWith(OFFICIAL_SOURCE_PREFIX)
+        )
+          throw new DocumentConflict();
+        inserts.push({
+          ...document,
+          trustStatus: 'quarantined' as const,
+          trustReason: 'uploaded_unreviewed',
+          ingestedBy: actorId,
+        });
+      }
+
+      if (inserts.length > 0)
+        await tx.knowledgeDocument.createMany({ data: inserts });
+      return {
+        ingested: inserts.length,
+        unchanged: documents.length - inserts.length,
+        document_ids: documents.map(({ id }) => id),
+      };
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      throw new DocumentConflict();
+    }
+    throw error;
+  }
+}
+
+export function searchPolicy(
+  database: PrismaClient,
+  query: string,
+  limit: number,
+) {
+  // The weighted expression and eligibility predicate match the partial GIN index.
+  return database.$queryRaw<SearchHit[]>`
+    WITH search AS (SELECT plainto_tsquery('english', ${query}) AS terms),
+    ranked AS (
+      SELECT doc."id", doc."title", doc."content", search.terms,
+        ts_rank(
+          setweight(to_tsvector('english', doc."title"), 'A') ||
+          setweight(to_tsvector('english', doc."content"), 'B'),
+          search.terms, 32
+        )::double precision AS score
+      FROM "KnowledgeDocument" AS doc CROSS JOIN search
+      WHERE doc."trustStatus" = 'policy' AND numnode(search.terms) > 0
+        AND (
+          setweight(to_tsvector('english', doc."title"), 'A') ||
+          setweight(to_tsvector('english', doc."content"), 'B')
+        ) @@ search.terms
+      ORDER BY score DESC, doc."id" ASC
+      LIMIT ${limit}
+    )
+    SELECT "id" AS doc_id, "title",
+      left(ts_headline('english', "content", terms,
+        'MaxWords=32, MinWords=12, MaxFragments=1, StartSel=[[, StopSel=]]'), 360) AS snippet,
+      score
+    FROM ranked
+    ORDER BY score DESC, "id" ASC
+  `;
+}
