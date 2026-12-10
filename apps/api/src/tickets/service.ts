@@ -64,7 +64,10 @@ export async function listTickets(
   };
 }
 
-export async function getBusinessContext(database: PrismaClient, id: string) {
+export async function getBusinessContext(
+  database: Pick<PrismaClient, 'ticket'>,
+  id: string,
+) {
   const ticket = await database.ticket.findUnique({
     where: { id },
     select: businessContext,

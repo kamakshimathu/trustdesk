@@ -38,7 +38,7 @@ export function requestError(error: unknown) {
       return new HttpError(
         413,
         'PAYLOAD_TOO_LARGE',
-        'JSON request exceeds 512 KiB.',
+        'JSON request exceeds the endpoint limit.',
       );
     case 'encoding.unsupported':
     case 'charset.unsupported':

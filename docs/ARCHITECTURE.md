@@ -8,7 +8,7 @@ Prisma migrations define PostgreSQL tables and foreign keys. Canonical customer,
 
 The seed command parses JSON, JSONL and Markdown metadata and validates required fields, unique keys and references before writing. It acquires a transaction-level advisory lock and inserts missing records in dependency order. A failed seed rolls back in full. An immutable seed can be rerun without overwriting runtime records. Evaluation expectations live in dedicated ticket expectation and case tables. The shared ticket-context projection selects runtime fields explicitly and excludes customer names, email addresses and evaluation data.
 
-Draft citations link to policy IDs. Actions have unique idempotency keys and persistent approval and execution state. A replacement links uniquely to an action and to an order item. Later execution must validate policy and approval, claim one action and create its replacement within a transaction.
+Draft citations link to policy IDs. Actions have unique idempotency keys and persistent approval and execution state. A replacement links uniquely to an action and to an order item. Execution revalidates policy and approval, locks the action row, and commits the replacement plus execution audit in one transaction.
 
 ## HTTP and operation
 
@@ -26,4 +26,4 @@ PostgreSQL ranks eligible policies with an English full-text expression over wei
 
 ## AI orchestration
 
-The orchestration service opens a run record, projects minimal business facts, and awaits a bounded provider outside any database transaction. Gemini and mock transports share a structured response boundary. Local safety rules intercept unsafe tickets and keep private fields out of model context. Drafts render validated whole policy statements, and the backend validates recommendations independently. Final results and trace updates are transactional. Approval, execution and evaluation remain later stages.
+The orchestration service opens a run record, projects minimal business facts, and awaits a bounded provider outside any database transaction. Gemini and mock transports share a structured response boundary. Local safety rules intercept unsafe tickets and keep private fields out of model context. Drafts render validated whole policy statements, and the backend validates recommendations independently. Final results and trace updates are transactional. Action review and execution are separate services invoked by authenticated routes. Evaluation remains a later stage.

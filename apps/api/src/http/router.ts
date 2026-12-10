@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
+import { createActionRouter } from '../actions/router.js';
 import type { createAiService } from '../ai/service.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import {
@@ -81,6 +82,7 @@ const upload = z.strictObject({
 export function createApiRouter({ database, auth, ai }: ApiDependencies) {
   const api = Router();
   api.use(requireDemoActor(auth));
+  api.use(createActionRouter(database));
   api.get('/session', (req, res) => {
     validate(noQuery, req.query, 'query');
     res.json({ actorId: res.locals.actorId });

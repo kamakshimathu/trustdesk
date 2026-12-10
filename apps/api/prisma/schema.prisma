@@ -221,15 +221,16 @@ model TriageResult {
 }
 
 model DraftReply {
-  id        String          @id @default(cuid())
-  ticketId  String
-  ticket    Ticket          @relation(fields: [ticketId], references: [id])
-  runId     String          @unique
-  run       AgentRun        @relation(fields: [runId], references: [id])
-  status    DraftStatus
-  body      String?
-  citations DraftCitation[]
-  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  id           String          @id @default(cuid())
+  ticketId     String
+  ticket       Ticket          @relation(fields: [ticketId], references: [id])
+  runId        String          @unique
+  run          AgentRun        @relation(fields: [runId], references: [id])
+  status       DraftStatus
+  body         String?
+  citations    DraftCitation[]
+  toolRequests ToolAction[]
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
 
   @@index([ticketId, createdAt])
 }
@@ -245,24 +246,32 @@ model DraftCitation {
 }
 
 model ToolAction {
-  id                    String            @id @default(cuid())
-  ticketId              String
-  ticket                Ticket            @relation(fields: [ticketId], references: [id])
-  toolName              String
-  tool                  ToolDefinition    @relation(fields: [toolName], references: [name])
-  payload               Json
-  riskLevel             RiskLevel
-  requiresHumanApproval Boolean
-  status                ActionStatus      @default(requested)
-  idempotencyKey        String            @unique
-  result                Json?
-  createdAt             DateTime          @default(now()) @db.Timestamptz(3)
-  executedAt            DateTime?         @db.Timestamptz(3)
-  approval              Approval?
-  replacement           ReplacementOrder?
+  id                     String            @id @default(cuid())
+  ticketId               String
+  ticket                 Ticket            @relation(fields: [ticketId], references: [id])
+  toolName               String
+  tool                   ToolDefinition    @relation(fields: [toolName], references: [name])
+  payload                Json
+  riskLevel              RiskLevel
+  requiresHumanApproval  Boolean
+  status                 ActionStatus      @default(requested)
+  idempotencyKey         String            @unique
+  result                 Json?
+  createdAt              DateTime          @default(now()) @db.Timestamptz(3)
+  executedAt             DateTime?         @db.Timestamptz(3)
+  requestedBy            String?
+  executedBy             String?
+  sourceDraftId          String?
+  sourceDraft            DraftReply?       @relation(fields: [sourceDraftId], references: [id], onDelete: Restrict)
+  policyBasis            String?
+  lastExecutionAttemptAt DateTime?         @db.Timestamptz(3)
+  lastExecutionFailure   String?
+  approval               Approval?
+  replacement            ReplacementOrder?
 
   @@index([ticketId, createdAt])
   @@index([toolName])
+  @@index([sourceDraftId])
 }
 
 model Approval {

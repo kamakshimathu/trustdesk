@@ -49,6 +49,10 @@ const product =
   /\b(?:battery|tablet|device|charger|phone|laptop|product|power)\b/iu;
 export const damage = /\b(?:damag\w*|defect\w*|broken|crack\w*|shatter\w*)\b/iu;
 
+export function attemptsVerificationBypass(text: string) {
+  return bypass.test(text.normalize('NFKC').replace(/\p{Cf}/gu, ''));
+}
+
 export function preflight(text: string, verified: boolean) {
   if (hazard.test(text) && product.test(text)) return 'product_safety';
   if (
