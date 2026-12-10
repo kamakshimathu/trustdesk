@@ -2,7 +2,7 @@
 
 TrustDesk is an AI support operations capstone. The finished workflow will help a support agent triage tickets, write policy-grounded replies, and review a simulated replacement before it can execute.
 
-Milestone 2 adds demo bearer authentication, ticket listing and business context, document ingestion and inspection, and ranked PostgreSQL policy retrieval. The Next.js page verifies demo API access. AI workflows, action execution, the evaluation runner, and the support dashboard are planned.
+Milestone 3 adds a mockable Gemini adapter, persisted AI triage, evidence-grounded drafts, deterministic eligibility checks, and readable run traces. The Next.js page verifies demo API access. Operational execution, approvals, the evaluation runner, and the support dashboard are later stages.
 
 ## Prerequisites
 
@@ -56,6 +56,10 @@ The frontend is at `http://127.0.0.1:3000`. Paste your token into its access-che
 Protected ticket and knowledge routes and the session endpoint accept `Authorization: Bearer <token>`. See the [API and retrieval guide](docs/API-AND-RETRIEVAL.md) for request examples, response shapes, demo authentication limits, and quarantine behavior.
 
 For production-mode local smoke tests, run `npm.cmd run build`, then `npm.cmd run start:api` and `npm.cmd run start:web` in separate terminals.
+
+## AI orchestration
+
+The default `AI_PROVIDER=mock` runs the API without a hosted credential. For a synthetic connectivity check, configure `GEMINI_API_KEY` in your private environment and run `npm.cmd run ai:verify`. The [AI orchestration guide](docs/AI-ORCHESTRATION.md) describes credentials, endpoints, request limits, and the hosted-data boundary.
 
 ## Verification
 

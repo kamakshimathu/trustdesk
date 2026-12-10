@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
+import type { createAiService } from '../ai/service.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import {
   DocumentConflict,
@@ -14,6 +15,7 @@ import { HttpError, validate } from './errors.js';
 export interface ApiDependencies {
   database: PrismaClient;
   auth: DemoAuth;
+  ai?: ReturnType<typeof createAiService>;
 }
 
 const canonicalId = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
@@ -76,7 +78,7 @@ const upload = z.strictObject({
     ),
 });
 
-export function createApiRouter({ database, auth }: ApiDependencies) {
+export function createApiRouter({ database, auth, ai }: ApiDependencies) {
   const api = Router();
   api.use(requireDemoActor(auth));
   api.get('/session', (req, res) => {
@@ -96,6 +98,50 @@ export function createApiRouter({ database, auth }: ApiDependencies) {
     const ticket = await getBusinessContext(database, id);
     if (!ticket) throw new HttpError(404, 'NOT_FOUND', 'Ticket not found.');
     res.json({ ticket });
+  });
+
+  if (ai) {
+    for (const [path, run] of [
+      ['triage', ai.triage],
+      ['draft-reply', ai.draft],
+    ] as const) {
+      api.post('/tickets/:id/' + path, async (req, res) => {
+        validate(noQuery, req.query, 'query');
+        const id = validate(canonicalId, req.params.id, 'ticket ID');
+        const controller = new AbortController();
+        res.once('close', () => {
+          if (!res.writableEnded) controller.abort();
+        });
+        const result = await run(id, res.locals.actorId, controller.signal);
+        if (!result) throw new HttpError(404, 'NOT_FOUND', 'Ticket not found.');
+        if (!res.destroyed) res.status(result.status).json(result.payload);
+      });
+    }
+  }
+
+  api.get('/agent-runs/:id', async (req, res) => {
+    validate(noQuery, req.query, 'query');
+    const id = validate(canonicalId, req.params.id, 'run ID');
+    const run = await database.agentRun.findUnique({ where: { id } });
+    if (!run) throw new HttpError(404, 'NOT_FOUND', 'Agent run not found.');
+    res.json({
+      run_id: run.id,
+      ticket_id: run.ticketId,
+      run_type: run.runType,
+      status: run.status,
+      provider: run.provider,
+      model: run.model,
+      actor_id: run.actorId,
+      retrieved_doc_ids: run.retrievedDocIds,
+      tool_calls: run.toolCalls,
+      guardrail_results: run.guardrailResults,
+      created_at: run.createdAt,
+      started_at: run.startedAt,
+      completed_at: run.completedAt,
+      latency_ms: run.latencyMs,
+      error_code: run.errorCode,
+      token_usage: run.tokenUsage,
+    });
   });
 
   api.post(

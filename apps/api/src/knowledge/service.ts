@@ -98,11 +98,7 @@ export async function ingestDocuments(
   }
 }
 
-export function searchPolicy(
-  database: PrismaClient,
-  query: string,
-  limit: number,
-) {
+function searchExact(database: PrismaClient, query: string, limit: number) {
   // The weighted expression and eligibility predicate match the partial GIN index.
   return database.$queryRaw<SearchHit[]>`
     WITH search AS (SELECT plainto_tsquery('english', ${query}) AS terms),
@@ -129,4 +125,28 @@ export function searchPolicy(
     FROM ranked
     ORDER BY score DESC, "id" ASC
   `;
+}
+
+export async function searchPolicy(
+  database: PrismaClient,
+  query: string,
+  limit: number,
+) {
+  const primary = await searchExact(database, query, limit);
+  const expanded = query
+    .replace(
+      /\b(?:delayed|late|stalled|stuck)\s+(?:shipment|shipping|parcel|package|delivery|tracking)\b/gi,
+      'stale tracking',
+    )
+    .replace(/\b(?:arrived broken|broken on arrival)\b/gi, 'damaged')
+    .replace(
+      /\b(?:billed twice|charged twice|double charge)\b/gi,
+      'duplicate charge',
+    );
+  const results =
+    primary.length || expanded === query
+      ? primary
+      : await searchExact(database, expanded, limit);
+  const best = results[0]?.score ?? 0;
+  return results.filter(({ score }) => score >= Math.max(0.001, best * 0.01));
 }

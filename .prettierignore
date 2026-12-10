@@ -1,4 +1,8 @@
 .reference
+**/.env
+**/.env.*
+**/*.env
+**/*.env.*
 **/.next
 **/dist
 **/src/generated

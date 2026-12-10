@@ -45,3 +45,33 @@ export function parseDemoAuth(env: NodeJS.ProcessEnv) {
   const auth = parseEnvironment(authSchema, env);
   return { token: auth.DEMO_API_TOKEN, actorId: auth.DEMO_ACTOR_ID };
 }
+
+const aiSettings = z.object({
+  AI_PROVIDER: z.enum(['mock', 'gemini']).default('mock'),
+  GEMINI_API_KEY: z.string().trim().optional(),
+  GEMINI_MODEL: z
+    .string()
+    .regex(/^gemini-[a-z0-9.-]{1,60}$/)
+    .default('gemini-3.5-flash-lite'),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(250).max(45000).default(12000),
+  AI_MAX_RETRIES: z.coerce.number().int().min(0).max(2).default(1),
+  AI_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(15).default(12),
+  AI_ALLOW_HOSTED_CONTEXT: z.enum(['true', 'false']).default('false'),
+});
+
+export function parseAiConfig(env: NodeJS.ProcessEnv, forceGemini = false) {
+  const config = parseEnvironment(aiSettings, env);
+  const provider = forceGemini ? 'gemini' : config.AI_PROVIDER;
+  if (provider === 'gemini' && !config.GEMINI_API_KEY) {
+    throw new Error('Invalid application configuration: GEMINI_API_KEY');
+  }
+  return {
+    provider,
+    model: config.GEMINI_MODEL,
+    apiKey: provider === 'gemini' ? config.GEMINI_API_KEY : undefined,
+    timeoutMs: config.AI_TIMEOUT_MS,
+    maxRetries: config.AI_MAX_RETRIES,
+    requestsPerMinute: config.AI_REQUESTS_PER_MINUTE,
+    allowHostedContext: config.AI_ALLOW_HOSTED_CONTEXT === 'true',
+  };
+}

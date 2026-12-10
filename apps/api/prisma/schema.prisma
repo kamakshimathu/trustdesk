@@ -191,6 +191,13 @@ model AgentRun {
   guardrailResults Json          @default("{}")
   createdAt        DateTime      @default(now()) @db.Timestamptz(3)
   completedAt      DateTime?     @db.Timestamptz(3)
+  startedAt        DateTime?     @db.Timestamptz(3)
+  provider         String?
+  model            String?
+  actorId          String?
+  latencyMs        Int?
+  errorCode        String?
+  tokenUsage       Json?
   triage           TriageResult?
   draft            DraftReply?
 

@@ -6,6 +6,8 @@ coverage/
 next-env.d.ts
 .env
 .env.*
+*.env
+*.env.*
 !.env.example
 *.log
 *.db

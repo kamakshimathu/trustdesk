@@ -24,6 +24,6 @@ The additive knowledge migration records trust status and reason, retains source
 
 PostgreSQL ranks eligible policies with an English full-text expression over weighted titles and bodies, backed by a partial GIN index. Lookup accepts text as a parameter and sorts tied scores by document ID. The internal services can assemble ticket context or retrieve evidence directly. The raw search uses the same configured schema as Prisma. The [API and retrieval guide](API-AND-RETRIEVAL.md) describes the trust boundary.
 
-## Planned runtime design
+## AI orchestration
 
-Apply audience and trust rules before creating customer-facing citations. The model adapter will use validated structured outputs and run behind a service boundary that supplies a test double. The backend will enforce permissions, approval, identity verification and policy eligibility using the ticket’s creation time. Long-running AI and evaluation operations will use persistent run status and bounded asynchronous execution, with the frontend polling for results.
+The orchestration service opens a run record, projects minimal business facts, and awaits a bounded provider outside any database transaction. Gemini and mock transports share a structured response boundary. Local safety rules intercept unsafe tickets and keep private fields out of model context. Drafts render validated whole policy statements, and the backend validates recommendations independently. Final results and trace updates are transactional. Approval, execution and evaluation remain later stages.
