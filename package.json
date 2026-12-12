@@ -1,0 +1,47 @@
+{
+  "name": "trustdesk",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": "^24.0.0 || ^26.0.0",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "eval": "npm run eval -w @trustdesk/api --",
+    "ai:verify": "npm run ai:verify -w @trustdesk/api",
+    "dev:api": "npm run dev -w @trustdesk/api",
+    "dev:web": "npm run dev -w @trustdesk/web",
+    "start:api": "npm start -w @trustdesk/api",
+    "start:web": "npm start -w @trustdesk/web",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test -w @trustdesk/api",
+    "test:unit": "npm run test:unit -w @trustdesk/api",
+    "test:browser": "node scripts/frontend-smoke.mjs",
+    "demo": "node scripts/demo.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "data:fetch": "node scripts/fetch-reference.mjs",
+    "db:generate": "npm run db:generate -w @trustdesk/api",
+    "db:migrate": "npm run db:migrate -w @trustdesk/api",
+    "db:seed": "npm run db:seed -w @trustdesk/api"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "playwright-core": "1.65.2",
+    "prettier": "3.10.2",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

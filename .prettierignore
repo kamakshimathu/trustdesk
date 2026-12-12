@@ -1,0 +1,11 @@
+.reference
+**/.env
+**/.env.*
+**/*.env
+**/*.env.*
+**/.next
+**/dist
+**/src/generated
+**/next-env.d.ts
+package-lock.json
+coverage

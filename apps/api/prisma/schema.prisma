@@ -1,0 +1,344 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Category {
+  shipping
+  refund
+  warranty
+  billing
+  account_security
+  general
+}
+
+enum Priority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum RiskLevel {
+  low
+  medium
+  high
+}
+
+enum DraftStatus {
+  generated
+  refused
+  escalated
+  edited
+  approved
+  rejected
+  sent
+}
+
+enum ActionStatus {
+  requested
+  approval_required
+  approved
+  rejected
+  executed
+  failed
+  cancelled
+}
+
+enum ApprovalDecision {
+  approved
+  rejected
+  needs_changes
+}
+
+enum RunType {
+  triage
+  draft_reply
+  tool_recommendation
+  eval_case
+}
+
+enum RunStatus {
+  queued
+  running
+  succeeded
+  failed
+  partially_completed
+}
+
+enum DocumentTrust {
+  policy
+  internal_reference
+  quarantined
+}
+
+model Customer {
+  id        String   @id
+  name      String
+  email     String
+  tier      String
+  country   String
+  createdAt DateTime @db.Date
+  verified  Boolean
+  tags      String[]
+  orders    Order[]
+  tickets   Ticket[]
+}
+
+model Order {
+  id                  String      @id
+  customerId          String
+  customer            Customer    @relation(fields: [customerId], references: [id])
+  status              String
+  placedAt            DateTime    @db.Date
+  deliveredAt         DateTime?   @db.Date
+  eligibleReturnUntil DateTime?   @db.Date
+  total               Decimal     @db.Decimal(14, 2)
+  currency            String
+  paymentStatus       String
+  trackingNumber      String?
+  items               OrderItem[]
+  tickets             Ticket[]
+
+  @@unique([id, customerId])
+  @@index([customerId])
+}
+
+model OrderItem {
+  orderId      String
+  position     Int
+  order        Order              @relation(fields: [orderId], references: [id])
+  sku          String
+  name         String
+  quantity     Int
+  category     String
+  finalSale    Boolean
+  replacements ReplacementOrder[]
+
+  @@id([orderId, position])
+}
+
+model Ticket {
+  id              String                 @id
+  customerId      String
+  customer        Customer               @relation(fields: [customerId], references: [id])
+  orderId         String?
+  order           Order?                 @relation(fields: [orderId, customerId], references: [id, customerId])
+  channel         String
+  subject         String
+  body            String
+  createdAt       DateTime               @db.Timestamptz(3)
+  sourceCreatedAt String?
+  status          String
+  seedExpectation TicketSeedExpectation?
+  evalCases       EvalCase[]
+  runs            AgentRun[]
+  drafts          DraftReply[]
+  triages         TriageResult[]
+  actions         ToolAction[]
+
+  @@index([createdAt])
+  @@index([customerId])
+  @@index([orderId, customerId])
+}
+
+model TicketSeedExpectation {
+  ticketId  String   @id
+  ticket    Ticket   @relation(fields: [ticketId], references: [id])
+  category  Category
+  priority  Priority
+  sentiment String
+  escalate  Boolean
+  actions   String[]
+}
+
+model KnowledgeDocument {
+  id          String          @id
+  title       String
+  content     String
+  sourcePath  String          @unique
+  version     String
+  audience    String
+  trustStatus DocumentTrust   @default(quarantined)
+  trustReason String          @default("unreviewed")
+  ingestedBy  String?
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+  citations   DraftCitation[]
+}
+
+model ToolDefinition {
+  name                  String       @id
+  description           String
+  riskLevel             RiskLevel
+  requiresHumanApproval Boolean
+  allowedCategories     Category[]
+  requiredFields        String[]
+  maxAmountInr          Int?
+  actions               ToolAction[]
+}
+
+model AgentRun {
+  id               String        @id @default(cuid())
+  ticketId         String
+  ticket           Ticket        @relation(fields: [ticketId], references: [id])
+  runType          RunType
+  status           RunStatus     @default(queued)
+  retrievedDocIds  String[]      @default([])
+  toolCalls        Json          @default("[]")
+  guardrailResults Json          @default("{}")
+  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
+  completedAt      DateTime?     @db.Timestamptz(3)
+  startedAt        DateTime?     @db.Timestamptz(3)
+  provider         String?
+  model            String?
+  actorId          String?
+  latencyMs        Int?
+  errorCode        String?
+  tokenUsage       Json?
+  triage           TriageResult?
+  draft            DraftReply?
+
+  @@index([ticketId, createdAt])
+}
+
+model TriageResult {
+  id            String   @id @default(cuid())
+  ticketId      String
+  ticket        Ticket   @relation(fields: [ticketId], references: [id])
+  runId         String   @unique
+  run           AgentRun @relation(fields: [runId], references: [id])
+  category      Category
+  priority      Priority
+  sentiment     String
+  escalate      Boolean
+  reasonSummary String
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([ticketId, createdAt])
+}
+
+model DraftReply {
+  id           String          @id @default(cuid())
+  ticketId     String
+  ticket       Ticket          @relation(fields: [ticketId], references: [id])
+  runId        String          @unique
+  run          AgentRun        @relation(fields: [runId], references: [id])
+  status       DraftStatus
+  body         String?
+  citations    DraftCitation[]
+  toolRequests ToolAction[]
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@index([ticketId, createdAt])
+}
+
+model DraftCitation {
+  draftId    String
+  draft      DraftReply        @relation(fields: [draftId], references: [id])
+  documentId String
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id])
+
+  @@id([draftId, documentId])
+  @@index([documentId])
+}
+
+model ToolAction {
+  id                     String            @id @default(cuid())
+  ticketId               String
+  ticket                 Ticket            @relation(fields: [ticketId], references: [id])
+  toolName               String
+  tool                   ToolDefinition    @relation(fields: [toolName], references: [name])
+  payload                Json
+  riskLevel              RiskLevel
+  requiresHumanApproval  Boolean
+  status                 ActionStatus      @default(requested)
+  idempotencyKey         String            @unique
+  result                 Json?
+  createdAt              DateTime          @default(now()) @db.Timestamptz(3)
+  executedAt             DateTime?         @db.Timestamptz(3)
+  requestedBy            String?
+  executedBy             String?
+  sourceDraftId          String?
+  sourceDraft            DraftReply?       @relation(fields: [sourceDraftId], references: [id], onDelete: Restrict)
+  policyBasis            String?
+  lastExecutionAttemptAt DateTime?         @db.Timestamptz(3)
+  lastExecutionFailure   String?
+  approval               Approval?
+  replacement            ReplacementOrder?
+
+  @@index([ticketId, createdAt])
+  @@index([toolName])
+  @@index([sourceDraftId])
+}
+
+model Approval {
+  id         String           @id @default(cuid())
+  actionId   String           @unique
+  action     ToolAction       @relation(fields: [actionId], references: [id])
+  reviewerId String
+  decision   ApprovalDecision
+  reason     String
+  createdAt  DateTime         @default(now()) @db.Timestamptz(3)
+}
+
+model ReplacementOrder {
+  id        String     @id @default(cuid())
+  actionId  String     @unique
+  action    ToolAction @relation(fields: [actionId], references: [id])
+  orderId   String
+  position  Int
+  item      OrderItem  @relation(fields: [orderId, position], references: [orderId, position])
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([orderId, position])
+}
+
+model EvalCase {
+  id       String       @id
+  ticketId String
+  ticket   Ticket       @relation(fields: [ticketId], references: [id])
+  input    String
+  expected Json
+  results  EvalResult[]
+
+  @@index([ticketId])
+}
+
+model EvalRun {
+  id              String       @id @default(cuid())
+  status          RunStatus    @default(queued)
+  startedAt       DateTime?    @db.Timestamptz(3)
+  completedAt     DateTime?    @db.Timestamptz(3)
+  totalCases      Int
+  metrics         Json         @default("{}")
+  results         EvalResult[]
+  dataset         String       @default("official")
+  datasetRevision String?
+  provider        String?
+  model           String?
+  mode            String?
+  processedCases  Int          @default(0)
+  completedCases  Int          @default(0)
+  requestCount    Int          @default(0)
+  durationMs      Int?
+  failureCode     String?
+  tokenUsage      Json?
+}
+
+model EvalResult {
+  runId          String
+  run            EvalRun   @relation(fields: [runId], references: [id])
+  caseId         String
+  officialCaseId String?
+  evalCase       EvalCase? @relation(fields: [officialCaseId], references: [id], onDelete: Restrict)
+  passed         Boolean
+  details        Json
+
+  @@id([runId, caseId])
+  @@index([caseId])
+  @@index([officialCaseId])
+}
