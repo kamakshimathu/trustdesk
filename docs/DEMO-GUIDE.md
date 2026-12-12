@@ -4,19 +4,11 @@ The demo launcher creates a fresh PostgreSQL schema inside `trustdesk_test`, app
 
 ## Prepare and start
 
-Complete the local prerequisites in the [README](../README.md), including fetching the pinned data pack, generating the Prisma client, configuring a demo access token privately, and creating the dedicated `trustdesk_test` database. With PostgreSQL running, use PowerShell from the repository root.
-
-Confirm loopback ports 3042 and 3043 are free. The test browser can also use API port 3042, so finish it before starting the interactive demo.
-
-```powershell
-$env:TRUSTDESK_API_PORT = '3042'
-npm.cmd run build
-npm.cmd run demo
-```
+Follow the [instructor quick start](../README.md#instructor-quick-start) for your shell. It covers the pinned reference pack, private token, Docker, Prisma client, dedicated `trustdesk_test` database, production build, and launcher. The demo performs its own migrations and seeding. Keep loopback ports 3042 and 3043 free.
 
 Open `http://127.0.0.1:3043/login` and enter your configured demo token. The demo API is bound to loopback port 3042. Leave the demo terminal running. Ctrl+C stops its services. The launcher prints the new schema name and retains that schema for inspection. A new run always creates a new schema. Development data and the historical evaluation baselines stay in the configured development database.
 
-Use `npm.cmd run demo -- --smoke` to verify production startup, authenticated overview and the completed local evaluation. This mode stops its services after the checks and retains the demo schema.
+For an optional startup check, use `npm.cmd run demo -- --smoke` in PowerShell or `npm run demo -- --smoke` on macOS or Linux. This verifies sign-in, the overview, and the completed local evaluation. The services stop after the checks, and the demo schema is retained.
 
 ## Walkthrough
 

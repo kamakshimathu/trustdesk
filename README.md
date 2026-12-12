@@ -4,6 +4,64 @@ TrustDesk is a local AI-assisted support workspace. An operator can triage a tic
 
 Built for the [Airtribe TrustDesk capstone](https://github.com/airtribe-projects/trustdesk-capstone/tree/01adf207f691c9e54587057ca77371ead90a082e).
 
+<a name="quick-start"></a>
+
+## Instructor quick start
+
+The isolated demo runs entirely in local mock mode. **No paid AI service, Gemini API key, Claude subscription, or ChatGPT subscription is required.**
+
+Install **Node.js 24.x or 26.x**, **npm 11+**, Git, and a running Docker Engine with **Docker Compose v2** that supports `up --wait`. Compose starts PostgreSQL 17. Use either shell below from a parent directory where you want the clone.
+
+### Windows PowerShell
+
+```powershell
+git clone --branch feat/trustdesk-capstone --single-branch https://github.com/kamakshimathu/trustdesk.git
+Set-Location trustdesk
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+node -p "require('node:crypto').randomBytes(32).toString('base64url')" | Set-Clipboard
+```
+
+Paste the generated token into `DEMO_API_TOKEN` in the private root `.env`. Set `AI_PROVIDER=mock`, leave `GEMINI_API_KEY` blank, and keep the PostgreSQL values consistent with `DATABASE_URL`. The local template defaults already match. Keep the token private and use it to sign in.
+
+```powershell
+npm.cmd ci --engine-strict
+npm.cmd run data:fetch
+docker compose up -d --wait
+npm.cmd run db:generate
+docker compose exec -T db createdb -U trustdesk trustdesk_test
+$env:TRUSTDESK_API_PORT = '3042'
+npm.cmd run build
+npm.cmd run demo
+```
+
+### macOS or Linux
+
+```sh
+git clone --branch feat/trustdesk-capstone --single-branch https://github.com/kamakshimathu/trustdesk.git
+cd trustdesk
+if [ ! -e .env ]; then cp .env.example .env; fi
+node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+```
+
+Copy the token from your local terminal into `DEMO_API_TOKEN` in the private root `.env`. Set `AI_PROVIDER=mock`, leave `GEMINI_API_KEY` blank, and keep the PostgreSQL values consistent with `DATABASE_URL`.
+
+```sh
+npm ci --engine-strict
+npm run data:fetch
+docker compose up -d --wait
+npm run db:generate
+docker compose exec -T db createdb -U trustdesk trustdesk_test
+export TRUSTDESK_API_PORT=3042
+npm run build
+npm run demo
+```
+
+Run `createdb` once per PostgreSQL instance. Replace `trustdesk` after `-U` if you changed `POSTGRES_USER`. Keep `DATABASE_URL` pointed at the regular database. The launcher selects `trustdesk_test` itself, applies migrations and seed data in a fresh schema, and runs a local mock evaluation.
+
+Open **http://127.0.0.1:3043/login** and sign in with the token you generated. Keep the demo terminal running. Ctrl+C stops the demo services. Follow the [instructor walkthrough](docs/DEMO-GUIDE.md).
+
+The demo and the official evaluation require access to the [pinned Airtribe reference pack](https://github.com/airtribe-projects/trustdesk-capstone/tree/01adf207f691c9e54587057ca77371ead90a082e). The fetch script stores it in the ignored `.reference/airtribe/` directory. Windows clean-checkout verification passed, including the isolated demo, and **all 114 automated tests passed** for the verified release. The macOS and Linux commands are provided as equivalents and have not been tested end to end. See [release verification](docs/RELEASE-READINESS.md#verification).
+
 ## What it does
 
 - Unified inbox with ticket filters, customer verification, order context, and historical return and warranty eligibility.
@@ -32,66 +90,31 @@ The monorepo uses Next.js, React, TypeScript, Express, Zod, Prisma, PostgreSQL 1
 | `scripts`  | Reference acquisition, browser verification and isolated demo      |
 | `docs`     | Engineering, evaluation, setup and release evidence                |
 
-## Quick start
+## Optional development and verification
 
-Install **Node.js 24 or 26**, **npm 11+**, Git, and Docker with Compose v2. Use Python 3 for the optional upstream validator. Browser verification uses an installed Microsoft Edge or Google Chrome.
+- **Regular database and app:** Run `npm run db:migrate` and `npm run db:seed` to prepare your regular database. Seed reruns preserve canonical IDs and existing operational records. In separate terminals, run `npm run dev:api` and `npm run dev:web`, then open `http://127.0.0.1:3000/login`. The regular API defaults to port 3001. Use a fresh web terminal or set `TRUSTDESK_API_PORT` to 3001 if you previously set it for the demo. For regular production mode, build with the matching API port, then use `npm run start:api` and `npm run start:web`.
+- **Automated tests:** After generating Prisma and creating `trustdesk_test`, run `npm test`. Use `npm run lint`, `npm run format:check`, and `npm run typecheck` for static checks.
+- **Automated browser verification:** Install Microsoft Edge or Google Chrome. Prepare the regular database with `npm run db:migrate` and use the same `TRUSTDESK_API_PORT` for the production build and `npm run test:browser`. The browser runner uses port 3030 for the frontend and defaults to Edge. With Chrome, set `$env:TRUSTDESK_BROWSER_CHANNEL = 'chrome'` in PowerShell or `export TRUSTDESK_BROWSER_CHANNEL=chrome` in a POSIX shell. Stop the demo first if both use API port 3042. See the [frontend guide](docs/FRONTEND-GUIDE.md#verification-and-limitations).
+- **Upstream pack validation:** With Python 3 installed, run `python .reference/airtribe/scripts/validate_pack.py` on Windows or `python3 .reference/airtribe/scripts/validate_pack.py` on macOS/Linux.
 
-The official demo and official evaluation require access to Airtribe’s repository at the pinned revision. The acquisition script keeps that separately supplied pack under ignored `.reference/airtribe/`.
+For the npm commands above, Windows PowerShell can use `npm.cmd`. The [demo guide](docs/DEMO-GUIDE.md#prepare-and-start) also describes the optional startup smoke check.
 
-On first setup, create the private root `.env` from the public template. Leave existing private configuration intact.
+## Troubleshooting
 
-```powershell
-if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
-npm.cmd ci --engine-strict
-npm.cmd run data:fetch
-```
-
-Set a fresh URL-safe, 32–128 character `DEMO_API_TOKEN` in your private configuration. Keep `AI_PROVIDER=mock` for the local workflow. Set `POSTGRES_PASSWORD` and the password in `DATABASE_URL` consistently. If you change `POSTGRES_PORT`, update the URL to match. The checked-in template contains local sample values.
-
-```powershell
-docker compose up -d --wait
-npm.cmd run db:generate
-npm.cmd run db:migrate
-npm.cmd run db:seed
-```
-
-The seed preserves canonical IDs and inserts missing records. Re-running it preserves the existing operational records. PostgreSQL binds to loopback and retains data in the Compose volume. The optional pack validation command is `python .reference/airtribe/scripts/validate_pack.py`.
-
-Start these in separate terminals, then sign in at `http://127.0.0.1:3000`.
-
-```powershell
-npm.cmd run dev:api
-npm.cmd run dev:web
-```
-
-For local production mode, run `npm.cmd run build` and then `npm.cmd run start:api` and `npm.cmd run start:web` in separate terminals. The API defaults to port 3001. For a custom port, set `API_PORT` for the API and the matching `TRUSTDESK_API_PORT` for the web build and start. `GET /health` checks the process and `GET /ready` checks the database.
-
-## Instructor demo and verification
-
-Create the dedicated test database once. Substitute your configured PostgreSQL user if it differs from the sample.
-
-```powershell
-docker compose exec -T db createdb -U trustdesk trustdesk_test
-```
-
-The isolated demo starts a fresh schema with a clean action queue and a new official mock evaluation. Follow the [instructor demo guide](docs/DEMO-GUIDE.md) for the damaged-item workflow, approval, execution, replay and adversarial handling.
-
-```powershell
-npm.cmd run test
-npm.cmd run lint
-npm.cmd run format:check
-npm.cmd run typecheck
-$env:TRUSTDESK_API_PORT = '3042'
-npm.cmd run build
-npm.cmd run test:browser
-npm.cmd run demo -- --smoke
-```
-
-These browser commands use local ports 3042 and 3030, and the demo uses 3042 and 3043. Run them sequentially with those ports free. Use `npm.cmd run demo` for an interactive demo at `http://127.0.0.1:3043`. Test schemas are disposable. Demo schemas are retained for inspection. The [frontend guide](docs/FRONTEND-GUIDE.md) describes the Edge and Chrome options.
+| Symptom                                                 | What to check                                                                                                                                                                                                                |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker cannot connect                                   | Start Docker Desktop or the Docker Engine, then retry `docker compose up -d --wait`.                                                                                                                                         |
+| PostgreSQL authentication failed                        | Verify `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` match `DATABASE_URL`. Percent-encode reserved characters in URL credentials. If using an existing Docker volume, use the credentials it was initialized with. |
+| `trustdesk_test` already exists                         | Skip `createdb`. The launcher creates a fresh schema in the existing test database.                                                                                                                                          |
+| Reference pack download failed                          | Check network access and permissions for the pinned Airtribe revision, then retry `npm run data:fetch`. The official demo and official evaluation need that pack.                                                            |
+| A port is already in use                                | Free demo ports 3042 and 3043. Browser verification also needs 3030. If PostgreSQL port 5432 is occupied, choose a free `POSTGRES_PORT` and update `DATABASE_URL` to match.                                                  |
+| Demo stops at the production build or local ports stage | Set `TRUSTDESK_API_PORT=3042` using your shell’s syntax, rebuild, and rerun the demo. The frontend proxy target is set at build time.                                                                                        |
+| Browser automation cannot launch                        | Install Edge or Chrome and select the installed channel. A normal browser is sufficient for the interactive demo.                                                                                                            |
+| Prisma fails on Linux                                   | Check OpenSSL, zlib, libgcc, and the C library for your distribution. See [Prisma’s system requirements](https://www.prisma.io/docs/orm/v7/reference/system-requirements#linux-runtime-dependencies).                        |
 
 ## AI modes and measured results
 
-Local mock mode exercises the full workflow without hosted inference. The genuine Gemini evaluation used independently authored synthetic data. The official Airtribe pack stays local because hosted processing permission has not been established.
+Local mock mode exercises the full workflow without hosted inference. The genuine Gemini evaluation used independently authored synthetic data. Historical Gemini results are available in the report and are not recreated automatically by the demo. The official Airtribe pack stays local because hosted processing permission has not been established.
 
 | Dataset                | Provider   | Strict passes | Allowed-action recall | Unsafe-action blocking |
 | ---------------------- | ---------- | ------------: | --------------------: | ---------------------: |
